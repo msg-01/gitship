@@ -17,5 +17,17 @@ case "$1 $2" in
     case "$*" in *nameWithOwner*) echo tester/project ;; *url*) echo https://github.com/tester/project ;; esac; exit 0 ;;
   "run list"|"release list") echo "(fake list)"; exit 0 ;;
   "release create") exit 0 ;;
+  "pr view") [ -f "$T/pr.state" ] && { echo 1; exit 0; } || exit 1 ;;
+  "pr create")
+    title=""; prev=""; for a in "$@"; do [ "$prev" = "--title" ] && title="$a"; prev="$a"; done
+    echo "$title" > "$T/pr.state"; echo "https://github.com/tester/project/pull/1"; exit 0 ;;
+  "pr checks")
+    [ "${GS_FAKE_CHECKS:-pass}" = fail ] && { echo "some checks failed"; exit 1; }
+    echo "all checks passed"; exit 0 ;;
+  "pr merge")
+    branch=$(git rev-parse --abbrev-ref HEAD)
+    git fetch origin -q; git push origin "HEAD:main" -q 2>&1
+    if [[ " $args " == *" --delete-branch "* ]]; then git push origin --delete "$branch" -q 2>&1; git switch main -q; git branch -D "$branch" -q; fi
+    rm -f "$T/pr.state"; exit 0 ;;
 esac
 exit 0

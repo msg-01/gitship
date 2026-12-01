@@ -1,221 +1,242 @@
-# gitship
+# gitship - GitHub made easy
 
-Puts **any project** on GitHub and publishes versions of it - with checks and safety built in.
-It does the boring, easy-to-get-wrong parts for you: creating the repository, the protections, the CI, the version
-number, the changelog, the tag, the release.
+gitship puts any project on GitHub and helps you look after it: it saves your work, keeps it organised, checks it, and
+publishes versions. **You do not need to know git.** You type `gitship`, it shows a menu in plain words, and it explains
+what it is about to do before it does it.
 
-Works with Go, Node, Python, Google Apps Script (clasp), or anything else (plain files, HTML, notes) - it looks at the
-project, writes a small `.gitship.json`, and you can edit that file.
+It works the same for **every project**: Go, Node, Python, Google Apps Script, websites, notes, anything.
 
-| Command | What it does |
-|---|---|
-| `gitship install` | puts gitship on your computer so `gitship` works in every folder (once) |
-| `gitship doctor` | checks your computer is ready: git, GitHub CLI, signed in, name on commits |
-| `gitship init` | looks at the project, writes `.gitship.json` and the standard files that are missing |
-| `gitship setup` | creates the GitHub repository, pushes, switches on branch rules and security features |
-| `gitship check` | runs the project's checks and the secret scan |
-| `gitship release current` | publishes the version already written in the project (the first release) |
-| `gitship release patch` / `minor` / `major` | `1.2.3` -> `1.2.4` / `1.3.0` / `2.0.0`: checks, version, changelog, tag, push |
-| `gitship status` | branch, last commits, tags, GitHub runs and releases |
+```
+=== gitship ===
+  Project      : my-tool  (Go)
+  GitHub       : https://github.com/you/my-tool
+  Working on   : main (the main copy of your project)
+  Not saved    : 3 file(s) changed since your last save
+  Sent         : everything is on GitHub
 
-Add `-DryRun` to a release to see what it would do without changing anything, `-Yes` to skip the questions,
-`-Private` to `setup` for a private repository, `-Name x` to choose the repository name (default: the folder name),
-`-Path folder` to run it on another folder.
+   1  Put this project on GitHub (first time)
+   2  Save my changes
+   3  Start a new change on a separate copy
+   4  Finish my change (add it to the main copy)
+   5  Publish a new version
+   6  Get the latest from GitHub
+   7  See what is going on
+   8  Undo something
+   9  Check my project for problems
+  10  Is my computer ready?
+  11  Explain the words (commit, branch ...)
+   0  Quit
+  Suggested right now: 2
+```
+
+The menu always tells you what it suggests next. Nothing is changed until you confirm.
 
 ---
 
-## 1. Set up your computer (once)
+## 1. Set up your computer (once, about 5 minutes)
 
-**a) Install git and the GitHub CLI.** Open PowerShell or Command Prompt and run:
+**Step 1 - install two free programs.** Open PowerShell (press the Windows key, type `powershell`, Enter) and paste:
 
 ```
 winget install Git.Git
 winget install GitHub.cli
 ```
 
-Close the window and open a new one (so the new programs are found).
+Then close the window and open a new one.
 
-**b) Install gitship.** Unzip this package anywhere and double-click **`install.cmd`**
-(or in a terminal inside the folder: `gitship.cmd install`). It copies gitship to `%LOCALAPPDATA%\gitship` and adds it to
-your PATH. Open a **new** terminal window afterwards.
+**Step 2 - install gitship.** Unzip this package anywhere and double-click **`install.cmd`**.
+Open a **new** PowerShell window afterwards.
 
-> Windows may show "Windows protected your PC" for a downloaded `.cmd` file: click *More info*, then *Run anyway*.
-> If PowerShell ever says "running scripts is disabled", you ran `gitship.ps1` directly - use `gitship` (the `.cmd`
-> shortcut), which starts it in the right mode.
+> If Windows says "Windows protected your PC", click *More info*, then *Run anyway* - that is normal for a file you downloaded.
 
-**c) Check everything:**
+**Step 3 - check everything.** In the new window type:
 
 ```
 gitship doctor
 ```
 
-Anything marked `FAIL` tells you the exact command to fix it. If it says you are not signed in, run
-`gh auth login --web` - a browser window opens, you sign in to GitHub there. **Your password or token is never typed
-into gitship** (and please never paste one into a chat or a file).
+It lists what is ready and what is not, and gives the exact command to fix anything marked `FAIL`.
+If it says you are not signed in to GitHub, type `gh auth login --web` - a browser opens and you sign in there.
+**Your password or token is never typed into gitship** (and never paste one into a chat or a file).
+
+You need a free GitHub account: <https://github.com/signup>.
 
 ## 2. Put a project on GitHub (once per project)
 
+Open PowerShell **in your project folder** (in File Explorer: open the folder, click the address bar, type `powershell`, Enter),
+then:
+
 ```
-cd C:\path\to\your\project
-gitship init      (optional: shows what it found and writes .gitship.json - you can edit it)
-gitship setup
+gitship
 ```
 
-`setup` (it runs `init` first if needed):
-1. signs you in if necessary and sets the name on your commits from your GitHub account (the private
-   `...@users.noreply.github.com` address, so your real e-mail stays hidden);
-2. **scans the files for secrets and downloads** before the first commit (see "Safety" below);
-3. makes the first commit, creates the repository on GitHub (public by default, `-Private` for private) and pushes;
-4. switches on: protection of the main branch (changes need a pull request and green checks, no force-push),
-   Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting.
+Choose **1  Put this project on GitHub**. It will:
 
-`init` creates only what is **missing** and never overwrites your files: `.gitignore` (an existing one just gets the
-secret patterns added), `.gitattributes`, a CI workflow for your kind of project, a release workflow,
-Dependabot config, a pull-request template, `SECURITY.md`, `CHANGELOG.md`. If you already have your own workflows
-they are kept - then put their job names under `"requiredChecks"` in `.gitship.json` (or leave it empty).
+1. look at your project and tell you what it found;
+2. add the standard files a project should have (a `.gitignore` that keeps passwords out, automatic checks, a security note) -
+   **nothing you already have is changed**;
+3. scan your files for **passwords, keys and tokens** and stop if it finds any (see "Safety" below);
+4. ask the name and **who may see it** (everyone / only you), then create the project on GitHub and send the files;
+5. switch on GitHub's protections (security alerts, secret scanning, safety rules for the main copy).
+
+You can also drag your project folder onto **`Drop a project folder here.cmd`** instead of opening PowerShell.
 
 ## 3. Every day
 
-```
-git switch -c fix/short-name          # one branch per change
-... edit, test ...
-git add -A
-git commit -m "fix: say why, in one line"
-git push -u origin fix/short-name
-```
+There are two ways to work. Pick the one you like - you can mix them.
 
-Open the link git prints, create the **Pull Request**, wait for the green check, press **Squash and merge**. Then:
+**The simple way - save as you go**
 
 ```
-git switch main
-git pull
+gitship save "what I did"
 ```
 
-Habits that keep the history useful:
-- one logical change per commit; start the message with `fix:`, `feat:` or `docs:` - the release notes are built from these lines;
-- never rewrite history that is already on GitHub (undo with `git revert <commit>`);
-- never commit passwords, tokens or keys - and never commit downloads (zip, exe); they belong in Releases;
-- `gitship status` any time you wonder where things stand.
+It shows which files changed, checks them for passwords, saves them with your note, and sends them to GitHub.
+Do it as often as you like. Run `gitship save` alone and it will ask you what you changed.
+
+**The safe way - one change at a time on a separate copy** (recommended for bigger changes)
+
+```
+gitship start "login page fix"     begin a change on a separate copy - the main copy stays untouched
+gitship save "what I did"          save as often as you like
+gitship finish                     GitHub checks your change, then it joins the main copy
+```
+
+`finish` waits for GitHub's checks (usually 1-3 minutes). If a check finds a problem your change is **not** added, and it tells
+you what to do. If it passes, the change joins the main copy and your folder is back on it, ready for the next change.
+
+**Other everyday commands**
+
+| Command | What it does |
+|---|---|
+| `gitship sync` | get the newest changes from GitHub (for example if you work on two computers) |
+| `gitship status` | where things stand: unsaved files, your latest saves, published versions, GitHub's checks |
+| `gitship check` | look for problems (passwords, big files, your project's tests) without saving anything |
+| `gitship learn` | the words explained |
 
 ## 4. Publish a version
 
+When something is ready for other people:
+
 ```
-gitship release minor -DryRun     # look first
-gitship release minor             # then do it
+gitship release minor -DryRun     practice first - shows exactly what would happen, changes nothing
+gitship release minor             do it
 ```
 
-The first time a project has a version in a file (for example `1.2.3`), publish exactly that with
-`gitship release current` (it needs a `## 1.2.3` section in `CHANGELOG.md`). A project with no version number starts with
-`release minor` (0.1.0) or `release major` (1.0.0).
+Or choose **5** in the menu - it asks what kind of release this is, and shows the new number:
 
-A release: checks you are on the main branch, with nothing uncommitted, and up to date with GitHub; runs the secret scan and
-your project's checks; writes the new version into the version files and a section into `CHANGELOG.md` (from your commit
-messages - unless you wrote that section by hand); commits `chore: release vX.Y.Z`; tags; pushes. GitHub then builds
-and publishes the release with the changelog text. If anything is wrong it stops **before** changing or pushing
-anything, with a clear message.
-
-Version rules (SemVer): `patch` = bug fixes, `minor` = a new feature, `major` = something that changes old behaviour.
-
-## 5. What runs where
-
-| | Where | What |
+| Kind | Example | Use it for |
 |---|---|---|
-| `gitship check`, and the start of every release | your computer | secret scan, big-file/download guard, the commands under `"checks"` |
-| CI workflow (`.github/workflows/ci.yml`) | GitHub, on every push to main and every pull request | the checks for your project type: Go: gofmt, vet, tests with the race detector; Node: install, lint, test, build; Python: install, tests (or a syntax check); Apps Script: JSON, JavaScript syntax, conflict markers; anything else: conflict markers and huge files |
-| Release workflow (`release.yml` + `.github/gitship-release.py`) | GitHub, when a version tag is pushed | the tag is on the main branch and matches the version files; release notes; your optional build; publishes the release |
-| Weekly security, Dependabot | GitHub | alerts and update proposals |
+| `patch` | 1.2.3 -> 1.2.4 | small fixes |
+| `minor` | 1.2.3 -> 1.3.0 | a new feature |
+| `major` | 1.2.3 -> 2.0.0 | a big change - things now work differently |
+| `current` | 1.2.3 | publish the version already written in the project (the very first release) |
 
-GitHub cannot test things only your own machine has (a real firewall, a phone, a Google account). Keep a short manual
-checklist for those.
+Before publishing it makes sure everything is in order (right place, nothing unsaved, up to date with GitHub), scans for
+secrets, runs your project's tests, then: writes the new number into your files, adds the changes to `CHANGELOG.md`
+(from your saves - or keeps the text if you wrote it yourself), labels that point `v1.3.0` and sends it to GitHub.
+GitHub then builds your downloads and publishes the release by itself. If anything is wrong, it stops **before** changing anything.
 
-## 6. Safety: secrets and downloads
+A project with no version number yet starts with `gitship release minor` (0.1.0) or `gitship release major` (1.0.0).
 
-Before the first commit and before every release gitship reads the files that would be committed and **stops** when it finds
-a file that normally holds secrets (`.env`, `.clasprc.json`, `*.pem`, `id_rsa`, `credentials.json`, service-account files,
-...) or text that looks like one: private keys, AWS keys, GitHub tokens, Slack tokens, Google API keys and tokens, OAuth
-refresh tokens, `sk-` keys, a password inside a web address. It prints *where* (file and line), never the secret itself.
-Files bigger than 10 MB and downloads (zip, exe, dmg, msi, ...) are refused too.
+## 5. Made a mistake?
 
-The generated `.gitignore` already keeps the usual secret files out. If a flagged line is harmless (a test example), list that
-file under `"allow"` in `.gitship.json`.
+`gitship undo` (or menu **8**) - nothing is ever thrown away:
 
-**If a secret was ever committed or pushed:** revoke it at the provider first (it is exposed whatever you delete), then remove it
-from the code. For Google Apps Script: never commit `.clasprc.json` (your login); keep keys in Script Properties.
+| | |
+|---|---|
+| `gitship undo aside` | put your unsaved changes aside, safely (to get a clean start) |
+| `gitship undo back` | bring those changes back |
+| `gitship undo last` | undo your last save. If it is only on your computer, your files stay as they are; if it is already on GitHub, a new save that reverses it is added (nothing is lost). A published version cannot be undone this way |
 
-## 7. `.gitship.json`
+## 6. The words, in plain language
 
-Written by `gitship init`; edit it any time. All fields:
+`gitship learn` prints this any time.
+
+- **git** - remembers every version of your files, so you can go back and see what changed.
+- **GitHub** - a website that keeps a copy of your project online (backup, history, sharing).
+- **save** (a "commit") - a snapshot of your files with a short note.
+- **send** (a "push") / **get** (a "pull") - copy saves to GitHub / copy newer saves from GitHub.
+- **main copy** (the "main branch") - the official, working version of your project.
+- **separate copy** (a "branch") - a safe place to try a change without touching the main copy.
+- **review request** (a "pull request") - asking GitHub to add your separate copy to the main copy after checking it.
+- **checks** (called "CI") - tests GitHub runs by itself on every change.
+- **version** - a number like 1.2.3: first = big change, second = new feature, third = small fix.
+- **release / tag** - a published version on GitHub / the label that marks it in the history.
+
+## 7. Safety: passwords, keys and big files
+
+Before the first save and every save and release, gitship reads the files it is about to send and **stops** if it finds:
+- files that normally hold secrets (`.env`, `.clasprc.json`, `*.pem`, `id_rsa`, `credentials.json`, service-account files ...);
+- text that looks like a secret: private keys, AWS keys, GitHub / Slack / Google tokens and API keys, `sk-` keys, a password inside a web address;
+- downloads (zip, exe, dmg, msi ...) and files over 10 MB - those belong in GitHub Releases, not in the project.
+
+It tells you the file and line - **never the secret itself**. The generated `.gitignore` already keeps the usual secret files out.
+If a flagged line is harmless (a test example), add that file under `"allow"` in `.gitship.json`.
+
+**If a secret was ever sent to GitHub:** revoke it at the provider first (it is exposed whatever you delete), then remove it.
+For Google Apps Script: never commit `.clasprc.json` (your login); keep keys in Script Properties.
+
+## 8. Every kind of project
+
+`gitship` looks at your project and writes a small settings file, `.gitship.json`. **You normally never need to open it.**
+It knows:
+
+| Project | How it is detected | What it does for it |
+|---|---|---|
+| Go | `go.mod` | version in a `const version = "..."` line; checks: formatting, vet, tests; CI: the same on GitHub |
+| Node.js | `package.json` | version in `package.json` (and `package-lock.json`); checks from your `lint`, `test`, `build` scripts |
+| Python | `pyproject.toml`, `setup.py`, `requirements.txt` | version in `pyproject.toml`; tests with pytest if you have tests |
+| Google Apps Script | `.clasp.json` or `.gs` files | version in a `const VERSION = '1.0.0'` line if you have one; CI checks JSON, JavaScript syntax and conflict markers |
+| anything else | - | version in a `VERSION` file, or just kept as labels (tags); CI checks conflict markers and huge files |
+
+Want something different (another test command, a build, a deploy after publishing)? Edit `.gitship.json`:
 
 | Field | Meaning |
 |---|---|
-| `type` | `go`, `node`, `python`, `appsscript` or `generic` - decides the CI template |
-| `branch` | the main branch (default `main`) |
-| `tagPrefix` | tags look like `v1.2.3` (default `v`) |
-| `changelog` | `true`: gitship maintains `CHANGELOG.md` |
-| `versionFiles` | where the version number is written: a list of `{ "path": "...", "pattern": "..." }`. The pattern is a regular expression with **exactly one (group)** around `1.2.3`. All files must agree. Empty list: the version lives in git tags only |
-| `checks` | commands run before every release and by `gitship check`; `go-fmt` is built in (fails when `gofmt -l` lists files) |
-| `requiredChecks` | names of the CI jobs that must pass before a change may enter the main branch (the generated CI has one job called `Checks`) |
-| `build` | optional, for the release workflow: `{ "command": "...{version}...", "artifacts": ["dist/*"] }` - files attached to the release |
-| `afterRelease` | optional command run on your computer after a release is pushed; `{version}` and `{tag}` are replaced |
-| `allow` | files the secret/download guard should skip (wildcards allowed) |
-| `description` | repository description used by `setup` |
+| `checks` | commands run before every release and by `gitship check` (`go-fmt` is built in) |
+| `versionFiles` | where the version number is written: `{ "path": "...", "pattern": "..." }` with exactly one `(group)` around `1.2.3`; empty = versions live in tags only |
+| `build` | for the release: `{ "command": "make dist {version}", "artifacts": ["dist/*"] }` - the files attached to the release |
+| `afterRelease` | a command run on your computer after publishing; `{version}` and `{tag}` are replaced. For Apps Script: `clasp push && clasp deploy --description "{tag}"` (needs clasp; not tested by gitship) |
+| `allow` | files the safety scan should skip |
+| `requiredChecks` | names of the GitHub checks that must pass before a change joins the main copy (generated CI: `Checks`) |
+| `branch`, `tagPrefix`, `changelog`, `description` | main copy name (`main`), label prefix (`v`), keep `CHANGELOG.md` (`true`), project description |
 
-Examples (`init` writes these for you):
+If you already have your own GitHub workflows, they are kept - then list their job names under `requiredChecks` (or leave it empty).
 
-```jsonc
-// Go
-"versionFiles": [ { "path": "cmd/app/main.go", "pattern": "(?m)^const version = \"(\\d+\\.\\d+\\.\\d+)\"" } ],
-"checks": [ "go-fmt", "go vet ./...", "go test ./..." ]
-
-// Node: package.json (and package-lock.json)
-"versionFiles": [ { "path": "package.json", "pattern": "\"version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\"" } ],
-"checks": [ "npm test" ]
-
-// Python
-"versionFiles": [ { "path": "pyproject.toml", "pattern": "(?m)^version\\s*=\\s*\"(\\d+\\.\\d+\\.\\d+)\"" } ]
-
-// Google Apps Script: a  const VERSION = '1.0.0';  line in one of your .gs files, and deploy after each release
-"versionFiles": [ { "path": "Code.gs", "pattern": "(?m)^\\s*(?:const|var|let)\\s+VERSION\\s*=\\s*['\"](\\d+\\.\\d+\\.\\d+)['\"]" } ],
-"afterRelease": "clasp push && clasp deploy --description \"{tag}\""
-
-// anything else: no version file at all - the version is the newest git tag
-"versionFiles": []
-```
-
-For Apps Script projects with no `VERSION` constant, leave `versionFiles` empty: `gitship release minor` then starts at `v0.1.0`
-and tags every release. (The `afterRelease` line above needs `clasp` installed and logged in; it is not tested by gitship.)
-
-## 8. If something goes wrong
+## 9. If something goes wrong
 
 | You see | Do this |
 |---|---|
-| `gitship` is not recognised | open a **new** terminal after installing; or run `install.cmd` again |
-| `git` / `gh` not recognised | `winget install Git.Git`, `winget install GitHub.cli`, then a new terminal |
-| "Possible secrets - nothing was committed" | open the listed file/line, move the secret out; if it is a harmless example, add the file to `allow` |
-| "GitHub could not create the repository" | the name is taken: `gitship setup -Name another-name` |
-| "Could not set the branch rules" | a private repo on a free plan cannot have them: make it public or upgrade |
-| "The check failed" / "tests failed" | nothing was released; run the same command yourself to see why |
-| "GitHub has N newer commits" | `git pull`, then run the release again |
-| CI is red on the first run | normal once: open the run on GitHub, read the failing step, fix it on a branch |
-| a release workflow failed after the tag was pushed | fix the cause, delete the tag (`git push --delete origin vX.Y.Z` and `git tag -d vX.Y.Z`), release again |
+| `gitship` is not recognised | open a **new** PowerShell window after installing, or run `install.cmd` again |
+| `git` / `gh` not recognised | `winget install Git.Git` and `winget install GitHub.cli`, then a new window |
+| "running scripts is disabled" | you started `gitship.ps1` directly - type `gitship` (the shortcut) instead |
+| "Possible secrets - nothing was saved" | open the file and line it names, move the secret out; if it is a harmless example, add the file to `allow` |
+| "Say what you changed" | add a note: `gitship save "what I did"` |
+| "GitHub could not create the project" | the name is taken: choose another name when it asks |
+| "Could not set the branch rules" | a private project on a free GitHub plan cannot have them - make it public or upgrade |
+| "GitHub found a problem with the change" | open the review request link, see which check failed, fix it, `gitship save`, `gitship finish` again |
+| "GitHub has newer changes" | `gitship sync`, then try again |
+| the first GitHub check run is red | normal once: open the run, read the failing step, fix it on a separate copy |
 
 Uninstall: delete `%LOCALAPPDATA%\gitship` and remove that folder from your user PATH.
-On macOS/Linux use PowerShell 7 (`pwsh`): `pwsh gitship.ps1 <command>`.
+On macOS/Linux use PowerShell 7: `pwsh gitship.ps1`.
 
-## 9. What has been tested - and what has not
+## 10. What has been tested - and what has not
 
-Tested (78 checks, `tests/run.sh`): detection and files for Go, Node, Python, Apps Script, VERSION-file and tag-only projects;
-setup against a stand-in for GitHub (the real GitHub CLI's flags were checked against `gh --help`); every refusal (uncommitted
-changes, wrong branch, GitHub ahead, failing checks, existing tag, disagreeing version files, secrets, downloads); the release
-script that runs on GitHub; all generated workflows with `actionlint`; and it was run against a real Go project.
-Run the suite yourself: `bash tests/run.sh` (needs bash, git, go, node, python3, PowerShell 7).
+Tested (115 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
+the files for Go, Node, Python, Apps Script, VERSION-file and tag-only projects; setting up against a stand-in for GitHub (the real
+GitHub CLI's options were checked against its own help); save, start, finish (including GitHub's checks failing), sync, undo (all
+three kinds), the menu (including typing wrong numbers and input ending), the plain-language questions, every refusal
+(secrets, downloads, unsaved changes, wrong place, GitHub ahead, failing tests, existing label, disagreeing version files), the release
+script that runs on GitHub, and a run on a real Go project.
 
-**Not tested:** against the real GitHub (the first `gitship setup` is the real test - nothing is created before you confirm,
-and `-Yes` is only for automation), and in Windows PowerShell 5.1 at run time (written to be compatible, parse-checked in PowerShell 7).
-Report anything odd and it gets fixed the same way.
+**Not tested:** against the real GitHub (the first `setup` is the real test - nothing is created until you confirm), and in Windows
+PowerShell 5.1 at run time (written to be compatible; syntax-checked in PowerShell 7). If something looks odd, tell me what you
+typed and what you saw and it gets fixed the same way.
 
 ## Files
 
-`gitship.ps1` the tool - `gitship.cmd` the shortcut that starts it - `install.cmd` one-click install - `templates/` the CI and
-release workflows, the release script and the security files that `init` copies into projects (edit them if you like) -
+`gitship.cmd` the shortcut that runs it - `install.cmd` one-click install - `Drop a project folder here.cmd` drag a folder onto it -
+`gitship.ps1` the tool - `templates/` the CI and release workflows and security files it copies into projects (edit them if you like) -
 `tests/` the test suite - `CHANGELOG.md`.

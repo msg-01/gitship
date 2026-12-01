@@ -1,32 +1,34 @@
 <#
 .SYNOPSIS
-  gitship - puts any project on GitHub and publishes versions of it, with checks and safety built in.
+  gitship - an easy way to put any project on GitHub, keep your work saved and organised, and publish versions.
 
 .DESCRIPTION
-  install            Copies gitship to your computer and puts it on the PATH, so "gitship" works in every folder.
-  doctor             Checks your computer is ready (git, GitHub CLI, sign-in, name on commits).
-  init               Looks at the project and writes .gitship.json plus the standard files it is missing
-                     (.gitignore, CI workflow, release workflow, security files). Never overwrites your files.
-  setup              Creates the repository on GitHub, pushes, switches on branch rules and security features.
-  check              Runs the project's checks and the secret scan.
-  release current    Publishes the version already written in the project (the first release).
-  release patch      1.2.3 -> 1.2.4      release minor   1.2.3 -> 1.3.0      release major   1.2.3 -> 2.0.0
-  status             Branch, last commits, tags, GitHub runs and releases.
+  Just type  gitship  in your project folder: a menu asks what you want to do, in plain words.
 
-  Run it inside the project folder. Your GitHub password or token is never typed into gitship: "gh auth login"
-  signs you in through the browser.
+  First time on a computer:  gitship install      then   gitship doctor
+  First time for a project:  gitship setup
+  Every day:                 gitship save         (save your changes and send them to GitHub)
+                             gitship start        (start a change on a separate copy, the safe way)
+                             gitship finish       (check it on GitHub and add it to the main copy)
+                             gitship sync         (get the latest from GitHub)
+                             gitship undo         (put changes aside, bring them back, undo the last save)
+  When you are ready:        gitship release minor        (patch / minor / major / current)
+  Looking around:            gitship status      gitship check      gitship learn (the words explained)
+
+  Your GitHub password or token is never typed into gitship: "gh auth login" signs you in through the browser.
 
 .EXAMPLE
-  gitship doctor
-  gitship setup
+  gitship
+  gitship save "fixed the login page"
   gitship release minor -DryRun
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('help', 'install', 'doctor', 'init', 'setup', 'check', 'release', 'status')][string]$Command = 'help',
+    [Parameter(Position = 0)][ValidateSet('menu', 'help', 'learn', 'install', 'doctor', 'init', 'setup', 'save', 'start', 'finish', 'sync', 'undo', 'check', 'release', 'status')][string]$Command = 'menu',
     [Parameter(Position = 1)][string]$Kind,
     [string]$Path = '.',
     [string]$Name,
+    [string]$Message,
     [string]$To,
     [switch]$Private,
     [switch]$DryRun,
@@ -34,7 +36,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.0.0'
+$script:Version = '1.1.0'
+$script:Kind = $Kind
+$script:Message = $Message
+$script:Name = $Name
+$script:Eof = $false
 $script:Here = $PSScriptRoot
 $script:IsWin = ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
 
@@ -45,10 +51,44 @@ function Warn($text) { Write-Host ('!!  ' + $text) -ForegroundColor Yellow }
 function Fail($text) { throw $text }
 function Have($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
+# Reads one line the person types. At the end of piped input it returns '' and remembers that input has ended.
+function ReadLine($prompt) {
+    Write-Host ($prompt + ' ') -NoNewline
+    $line = [Console]::In.ReadLine()
+    if ($null -eq $line) { $script:Eof = $true; Write-Host ''; return '' }
+    return $line.Trim()
+}
+
+# Asks a question with a default (shown in brackets); Enter keeps the default.
+function Prompt($question, $default) {
+    $shown = $question
+    if ($default) { $shown = $question + ' [' + $default + ']' }
+    $answer = ReadLine $shown
+    if (-not $answer) { return $default }
+    return $answer
+}
+
+# Shows numbered options and returns the number picked (1-based), or 0 when nothing valid was picked.
+function Choose($title, $options, $default) {
+    Write-Host $title
+    for ($i = 0; $i -lt $options.Count; $i++) { Write-Host ('  ' + ($i + 1) + '  ' + $options[$i]) }
+    if ($Yes) { return $default }
+    $answer = Prompt 'Your choice (number)' ([string]$default)
+    $n = 0
+    if ([int]::TryParse($answer, [ref]$n) -and $n -ge 1 -and $n -le $options.Count) { return $n }
+    return 0
+}
+
 function Ask($question) {
     if ($Yes) { return $true }
-    $answer = Read-Host ($question + ' [y/N]')
+    $answer = ReadLine ($question + ' [y/N]')
     return ($answer -match '^(y|yes)$')
+}
+
+function TypeName($type) {
+    $names = @{ go = 'Go'; node = 'Node.js'; python = 'Python'; appsscript = 'Google Apps Script'; generic = 'general' }
+    if ($names.ContainsKey($type)) { return $names[$type] }
+    return $type
 }
 
 function ReadText($path) { return [System.IO.File]::ReadAllText($path) }
@@ -324,7 +364,8 @@ function SetVersionFiles($cfg, $newText) {
 
 # ------------------------------------------------------------ changelog
 
-function UpdateChangelog($cfg, $newText, $lastTag) {
+# Returns 'kept' (the section already exists) or 'written'. Only changes the file when $write is true.
+function UpdateChangelog($cfg, $newText, $lastTag, [bool]$write) {
     $path = Join-Path $script:Root 'CHANGELOG.md'
     $text = '# Changelog' + "`n`n"
     if (Test-Path $path) { $text = ReadText $path }
@@ -338,7 +379,7 @@ function UpdateChangelog($cfg, $newText, $lastTag) {
     $entry = '## ' + $newText + $nl + (($subjects | ForEach-Object { '- ' + $_ }) -join $nl) + $nl + $nl
     $first = [regex]::Match($text, '(?m)^## ')
     if ($first.Success) { $text = $text.Insert($first.Index, $entry) } else { $text = $text.TrimEnd() + $nl + $nl + $entry }
-    if (-not $DryRun) { WriteText $path $text }
+    if ($write) { WriteText $path $text }
     return 'written'
 }
 
@@ -385,9 +426,14 @@ function IsAllowed($cfg, $rel) {
 }
 
 # Stops (Fail) when files look like secrets or like downloads. Never prints the secret itself.
-function SecretGuard($cfg) {
+function FilesToScan($only) {
+    if ($only) { return @($only) }
+    return (CandidateFiles)
+}
+
+function SecretGuard($cfg, $only) {
     $problems = @()
-    foreach ($rel in (CandidateFiles)) {
+    foreach ($rel in (FilesToScan $only)) {
         if ($rel -eq '.gitship.json' -or (IsAllowed $cfg $rel)) { continue }
         $full = Join-Path $script:Root $rel
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
@@ -412,9 +458,9 @@ function SecretGuard($cfg) {
     }
 }
 
-function DownloadGuard($cfg) {
+function DownloadGuard($cfg, $only) {
     $bad = @()
-    foreach ($rel in (CandidateFiles)) {
+    foreach ($rel in (FilesToScan $only)) {
         if (IsAllowed $cfg $rel) { continue }
         $full = Join-Path $script:Root $rel
         if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
@@ -497,13 +543,13 @@ function DoInit([bool]$quiet) {
     if ($cfg) {
         Step 'Using the existing .gitship.json'
     } else {
-        Step 'Looking at the project'
+        Step 'Looking at your project'
         $cfg = DetectProject
         $fresh = $true
-        Write-Host ('    type            : ' + $cfg.type)
-        if ($cfg.versionFiles.Count -gt 0) { foreach ($v in $cfg.versionFiles) { Write-Host ('    version stored in: ' + $v.path) } }
-        else { Write-Host '    version         : kept in git tags only (no version file found)' }
-        if ($cfg.checks.Count -gt 0) { Write-Host ('    checks          : ' + ($cfg.checks -join ', ')) } else { Write-Host '    checks          : none (CI still checks the basics)' }
+        Write-Host ('    It looks like a ' + (TypeName $cfg.type) + ' project.')
+        if ($cfg.versionFiles.Count -gt 0) { foreach ($v in $cfg.versionFiles) { Write-Host ('    The version number is written in: ' + $v.path) } }
+        else { Write-Host '    No version number found in the files - versions will be tracked with labels (tags) only.' }
+        if ($cfg.checks.Count -gt 0) { Write-Host ('    Before publishing I will run: ' + ($cfg.checks -join ', ')) } else { Write-Host '    No test commands found (GitHub will still check the basics).' }
     }
 
     $wf = Join-Path $script:Root '.github/workflows'
@@ -512,7 +558,11 @@ function DoInit([bool]$quiet) {
     if ($fresh -and -not $haveWorkflows) { $cfg.requiredChecks = @('Checks') }
 
     if ($fresh) {
-        if (-not (Ask 'Create .gitship.json and the standard files that are missing (nothing existing is overwritten)?')) { Fail 'Stopped. Nothing was written.' }
+        Write-Host ''
+        Write-Host '    I will add the standard files your project is missing: a .gitignore that keeps passwords out,'
+        Write-Host '    automatic checks, a security note, a changelog and my settings file (.gitship.json).'
+        Write-Host '    Nothing you already have is changed.'
+        if (-not (Ask 'Go ahead?')) { Fail 'Stopped. Nothing was written.' }
         WriteConfig $cfg
     }
 
@@ -553,7 +603,7 @@ function DoInit([bool]$quiet) {
 # ------------------------------------------------------------ setup
 
 function RepoSettings($slug, $cfg) {
-    Step 'Repository settings'
+    Step 'Turning on GitHub protections (security alerts, secret scanning)'
     TryGh 'merge settings and topics' repo edit $slug --delete-branch-on-merge --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false --enable-wiki=false
     TryGh 'Dependabot alerts' api -X PUT ("repos/$slug/vulnerability-alerts")
     TryGh 'Dependabot security updates' api -X PUT ("repos/$slug/automated-security-fixes")
@@ -563,7 +613,7 @@ function RepoSettings($slug, $cfg) {
     ($scan | ConvertTo-Json -Depth 6 -Compress) | & gh api -X PATCH "repos/$slug" --input - | Out-Null
     if ($LASTEXITCODE -ne 0) { Warn 'Could not set: secret scanning (your account or plan may not allow it - the rest goes on)' }
 
-    Step ('Rules for the ' + $cfg.branch + ' branch')
+    Step ('Safety rules for the main copy (' + $cfg.branch + ')')
     $checks = $null
     if (@($cfg.requiredChecks).Count -gt 0) { $checks = @{ strict = $false; contexts = @($cfg.requiredChecks) } }
     $rules = @{
@@ -578,7 +628,8 @@ function RepoSettings($slug, $cfg) {
     }
     ($rules | ConvertTo-Json -Depth 6 -Compress) | & gh api -X PUT ("repos/$slug/branches/" + $cfg.branch + '/protection') --input - | Out-Null
     if ($LASTEXITCODE -ne 0) { Warn 'Could not set the branch rules (a private repository on a free plan cannot have them - make it public or upgrade).' }
-    else { Write-Host '    changes need a pull request and green checks; no force-push; you (the owner) can still push directly in an emergency' }
+    else { Write-Host '    changes to the main copy now go through a review request and must pass the checks; history cannot be force-overwritten.'
+        Write-Host '    You, as the owner, can still push directly in an emergency.' }
 }
 
 function DoSetup {
@@ -623,13 +674,23 @@ function DoSetup {
     }
     if ((CurrentBranch) -ne $cfg.branch) { RunGit branch -M $cfg.branch }
 
-    $repoName = $Name
+    $repoName = $script:Name
     if (-not $repoName) { $repoName = (Split-Path -Leaf $script:Root) -replace '[^A-Za-z0-9._-]', '-' }
     if (-not (HasRemote)) {
-        Step ('Creating ' + $repoName + ' on GitHub and pushing')
+        Step 'Putting the project on GitHub'
         $visibility = '--public'
         if ($Private) { $visibility = '--private' }
-        if (-not (Ask ('Create the GitHub repository "' + $repoName + '" (' + $visibility.TrimStart('-') + ') and push now?'))) { Fail 'Stopped. Nothing was created.' }
+        if (-not $Yes) {
+            if (-not $script:Name) { $repoName = Prompt 'Name for the project on GitHub' $repoName }
+            if (-not $Private) {
+                $pick = Choose 'Who should be able to see this project on GitHub?' @('Everyone (public) - anyone can read the code', 'Only me (private) - nobody else can see it') 1
+                if ($pick -eq 0) { Fail 'Stopped. Nothing was created.' }
+                if ($pick -eq 2) { $visibility = '--private' }
+            }
+        }
+        $word = 'public (everyone can see it)'
+        if ($visibility -eq '--private') { $word = 'private (only you can see it)' }
+        if (-not (Ask ('Create "' + $repoName + '" on GitHub as ' + $word + ' and send the files there now?'))) { Fail 'Stopped. Nothing was created.' }
         $extra = @()
         if ($cfg.description) { $extra = @('--description', [string]$cfg.description) }
         & gh repo create $repoName $visibility @extra --source $script:Root --remote origin --push
@@ -644,16 +705,38 @@ function DoSetup {
 
     Write-Host ''
     Write-Host 'Done. Next:' -ForegroundColor Green
-    Write-Host ('  1. Open https://github.com/' + $slug + '/actions  - the first check run has already started.')
-    Write-Host '  2. Work on branches and merge pull requests (see README.md, "Every day").'
-    Write-Host '  3. Publish a version when you are ready:   gitship release minor   (or current / patch / major)'
+    Write-Host ('  1. GitHub is already checking your project - watch it at https://github.com/' + $slug + '/actions')
+    Write-Host '  2. From now on:   gitship save   saves your work and sends it to GitHub.   Just type  gitship  for the menu.'
+    Write-Host '  3. When a version is ready:   gitship release minor   (or current / patch / major)'
 }
 
 # ------------------------------------------------------------ release
 
+function AskReleaseKind($cfg) {
+    $cur = $null
+    try { $cur = CurrentVersion $cfg } catch { $cur = $null }
+    $labels = @('A small fix (bug fixes only)', 'A new feature', 'A big change (things now work differently)')
+    if ($cur) {
+        $t = VersionText $cur.version
+        $labels = @(('A small fix (bug fixes only):  ' + $t + ' -> ' + (VersionText (NextVersion $cur.version 'patch'))),
+                    ('A new feature:  ' + $t + ' -> ' + (VersionText (NextVersion $cur.version 'minor'))),
+                    ('A big change (things now work differently):  ' + $t + ' -> ' + (VersionText (NextVersion $cur.version 'major'))))
+    }
+    $kinds = @('patch', 'minor', 'major')
+    if ($cur -and $cur.fromFiles) {
+        $labels += 'Publish the version that is already in the project (the first release)'
+        $kinds += 'current'
+    }
+    $pick = Choose 'What kind of release is this?' $labels 0
+    if ($pick -eq 0) { return '' }
+    return $kinds[$pick - 1]
+}
+
 function DoRelease {
     $cfg = NeedConfig
-    if (@('current', 'patch', 'minor', 'major') -notcontains $Kind) { Fail 'Say which kind:  gitship release current | patch | minor | major' }
+    $releaseKind = $script:Kind
+    if (-not $releaseKind) { $releaseKind = AskReleaseKind $cfg }
+    if (@('current', 'patch', 'minor', 'major') -notcontains $releaseKind) { Fail 'Say which kind:  gitship release current | patch | minor | major' }
     NeedTools $false
     if (-not (InsideRepo) -or -not (HasCommits)) { Fail 'This folder is not a repository with commits yet. Run:  gitship setup' }
     if (-not (HasRemote)) { Fail 'There is no GitHub remote yet. Run:  gitship setup' }
@@ -663,14 +746,14 @@ function DoRelease {
     $dirty = GitOut status --porcelain
     if ($dirty) { Fail ("There are changes that are not committed:`n" + $dirty) }
 
-    Step 'Comparing with GitHub'
+    Step 'Making sure everything is in order'
     RunGit fetch origin $cfg.branch --tags --quiet
     $behind = [int](GitOut rev-list --count ('HEAD..origin/' + $cfg.branch))
     if ($behind -gt 0) { Fail ('GitHub has ' + $behind + ' newer commit(s) on ' + $cfg.branch + '. Run  git pull  first.') }
 
     $cur = CurrentVersion $cfg
-    if ($Kind -eq 'current' -and -not $cur.fromFiles) { Fail 'This project keeps no version number in a file, so there is no "current" version. Start with:  gitship release minor  (0.1.0)  or  major  (1.0.0)' }
-    $new = NextVersion $cur.version $Kind
+    if ($releaseKind -eq 'current' -and -not $cur.fromFiles) { Fail 'This project keeps no version number in a file, so there is no "current" version. Start with:  gitship release minor  (0.1.0)  or  major  (1.0.0)' }
+    $new = NextVersion $cur.version $releaseKind
     $newText = VersionText $new
     $tag = $cfg.tagPrefix + $newText
     if (& git -C $script:Root tag -l $tag) { Fail ('The tag ' + $tag + ' already exists. Use patch, minor or major to move on.') }
@@ -683,23 +766,31 @@ function DoRelease {
     Write-Host ('    this release : ' + $newText + '  (tag ' + $tag + ')')
     if ($lastTag) { Write-Host ('    since ' + $lastTag + ' : ' + (GitOut rev-list --count ($lastTag + '..HEAD')) + ' commit(s)') }
 
-    if ($Kind -eq 'current' -and $cfg.changelog) {
+    if ($releaseKind -eq 'current' -and $cfg.changelog) {
         $cl = Join-Path $script:Root 'CHANGELOG.md'
         if (-not (Test-Path $cl) -or -not ((ReadText $cl) -match ('(?m)^## ' + [regex]::Escape($newText) + '\s*$'))) { Fail ('CHANGELOG.md has no "## ' + $newText + '" section. Write what this version contains, commit it, and run again.') }
     }
 
-    if ($DryRun) {
-        Write-Host ''
-        Write-Host 'Dry run - this is what would happen (nothing was changed):' -ForegroundColor Green
-        Write-Host '  - safety scan and checks run first'
-        if ($Kind -ne 'current') {
-            foreach ($v in $cfg.versionFiles) { Write-Host ('  - set the version to ' + $newText + ' in ' + $v.path) }
-            if ($cfg.changelog) { Write-Host ('  - CHANGELOG.md: ' + (UpdateChangelog $cfg $newText $lastTag) + ' the section for ' + $newText) }
-            if ($cfg.versionFiles.Count -gt 0 -or $cfg.changelog) { Write-Host ('  - commit "chore: release ' + $tag + '"') }
+    $changelogHow = ''
+    if ($releaseKind -ne 'current' -and $cfg.changelog) { $changelogHow = UpdateChangelog $cfg $newText $lastTag $false }
+    $plan = @()
+    if ($releaseKind -ne 'current') {
+        foreach ($v in $cfg.versionFiles) { $plan += ('write version ' + $newText + ' into ' + $v.path) }
+        if ($cfg.changelog) {
+            if ($changelogHow -eq 'kept') { $plan += ('CHANGELOG.md already has a section for ' + $newText + ' - it is kept as you wrote it') }
+            else { $plan += ('add a section for ' + $newText + ' to CHANGELOG.md, built from your saves since the last version') }
         }
-        Write-Host ('  - tag ' + $tag + ' and push ' + $cfg.branch + ' + the tag; GitHub builds and publishes the release')
-        return
+        if ($cfg.versionFiles.Count -gt 0 -or $cfg.changelog) { $plan += ('save that as "chore: release ' + $tag + '"') }
     }
+    $plan += ('label this point of your project ' + $tag + ' and send it to GitHub')
+    $plan += 'GitHub then runs its checks, builds your downloads and publishes the release'
+
+    Write-Host ''
+    if ($DryRun) { Write-Host 'Practice run - this is what WOULD happen (nothing is changed):' -ForegroundColor Green }
+    else { Write-Host 'This is what will happen:' -ForegroundColor Green }
+    $n = 0
+    foreach ($line in $plan) { $n++; Write-Host ('  ' + $n + '. ' + $line) }
+    if ($DryRun) { Write-Host ''; Write-Host 'Run the same command without -DryRun to do it for real.'; return }
 
     Step 'Safety scan and checks'
     DownloadGuard $cfg
@@ -707,12 +798,12 @@ function DoRelease {
 
     if (-not (Ask ('Publish ' + $tag + ' now? This cannot be taken back quietly.'))) { Fail 'Stopped. Nothing was changed.' }
 
-    if ($Kind -ne 'current') {
-        Step 'Writing the version and the changelog'
+    if ($releaseKind -ne 'current') {
+        Step 'Updating the version number and the changelog'
         SetVersionFiles $cfg $newText
         $paths = @($cfg.versionFiles | ForEach-Object { $_.path })
         if ($cfg.changelog) {
-            Write-Host ('    CHANGELOG.md: ' + (UpdateChangelog $cfg $newText $lastTag))
+            Write-Host ('    CHANGELOG.md: ' + (UpdateChangelog $cfg $newText $lastTag $true))
             $paths += 'CHANGELOG.md'
         }
         if ($paths.Count -gt 0) {
@@ -722,9 +813,9 @@ function DoRelease {
         }
     }
 
-    Step ('Tagging and pushing ' + $tag)
+    Step ('Publishing ' + $tag)
     RunGit tag -a $tag -m ($tag)
-    RunGit push --atomic origin $cfg.branch $tag
+    RunGit push -q --atomic origin $cfg.branch $tag
 
     if ($cfg.afterRelease) {
         Step 'Running your afterRelease command'
@@ -734,10 +825,352 @@ function DoRelease {
     }
 
     Write-Host ''
-    Write-Host ($tag + ' is on GitHub. It now builds and publishes the release by itself (a few minutes).') -ForegroundColor Green
+    Write-Host ($tag + ' is on GitHub. GitHub now builds and publishes the release by itself (a few minutes).') -ForegroundColor Green
     if (Have 'gh') {
         $url = (& gh repo view --json url --jq .url | Out-String).Trim()
         if ($url) { Write-Host ('  Watch it: ' + $url + '/actions') }
+    }
+}
+
+# ------------------------------------------------------------ everyday work: look, save, sync, start, finish, undo
+
+# Every changed file as @{ word = 'new'|'changed'|'deleted'; path = '...' } (always wrap the call in @( ) ).
+function ChangedFiles {
+    $out = @()
+    $lines = @(& git -C $script:Root -c core.quotepath=false status --porcelain -uall)
+    foreach ($l in $lines) {
+        if (-not $l -or $l.Length -lt 4) { continue }
+        $code = $l.Substring(0, 2)
+        $path = $l.Substring(3).Trim('"')
+        if ($path -match ' -> ') { $path = ($path -split ' -> ')[-1].Trim('"') }
+        $word = 'changed'
+        if ($code -eq '??' -or $code.Contains('A')) { $word = 'new' } elseif ($code.Contains('D')) { $word = 'deleted' }
+        $out += @{ word = $word; path = $path }
+    }
+    return $out
+}
+
+function ProjectState {
+    $st = @{ repo = $false; config = $false; remote = ''; branch = ''; changed = 0; unsent = 0; offGitHub = $false; lastTag = ''; main = 'main'; type = '' }
+    $cfg = LoadConfig
+    if ($cfg) { $st.config = $true; $st.main = $cfg.branch; $st.type = $cfg.type }
+    if (-not (Have 'git')) { return $st }
+    if (-not (InsideRepo)) { return $st }
+    $st.repo = $true
+    if (-not (HasCommits)) { return $st }
+    $st.branch = CurrentBranch
+    $st.changed = @(ChangedFiles).Count
+    if (HasRemote) {
+        $st.remote = ((& git -C $script:Root remote get-url origin 2>$null) | Out-String).Trim()
+        & git -C $script:Root rev-parse --abbrev-ref '@{u}' *> $null
+        if ($LASTEXITCODE -eq 0) { $st.unsent = [int](GitOut rev-list --count '@{u}..HEAD') } else { $st.offGitHub = $true }
+    }
+    $st.lastTag = ((& git -C $script:Root describe --tags --abbrev=0 2>$null) | Out-String).Trim()
+    return $st
+}
+
+# The menu number that makes the most sense right now.
+function Suggest($st) {
+    if (-not $st.repo -or -not $st.remote) { return 1 }
+    if ($st.changed -gt 0 -or $st.unsent -gt 0 -or $st.offGitHub) { return 2 }
+    if ($st.branch -and $st.branch -ne $st.main) { return 4 }
+    return 3
+}
+
+function ShowState($st) {
+    $kind = ''
+    if ($st.type) { $kind = '  (' + (TypeName $st.type) + ')' }
+    Write-Host ('  Project      : ' + (Split-Path -Leaf $script:Root) + $kind)
+    if (-not $st.repo) { Write-Host '  GitHub       : not set up yet'; return }
+    if (-not $st.remote) { Write-Host '  GitHub       : not on GitHub yet' } else { Write-Host ('  GitHub       : ' + $st.remote) }
+    if ($st.branch) {
+        if ($st.branch -eq $st.main) { Write-Host ('  Working on   : ' + $st.branch + ' (the main copy of your project)') }
+        else { Write-Host ('  Working on   : ' + $st.branch + ' (a separate copy for one change)') }
+        if ($st.changed -gt 0) { Write-Host ('  Not saved    : ' + $st.changed + ' file(s) changed since your last save') } else { Write-Host '  Not saved    : nothing - everything is saved' }
+        if ($st.remote) {
+            if ($st.offGitHub) { Write-Host '  Sent         : this copy is not on GitHub yet' }
+            elseif ($st.unsent -gt 0) { Write-Host ('  Sent         : ' + $st.unsent + ' save(s) are only on this computer so far') }
+            else { Write-Host '  Sent         : everything is on GitHub' }
+        }
+        if ($st.lastTag) { Write-Host ('  Published    : ' + $st.lastTag) } else { Write-Host '  Published    : no version published yet' }
+    }
+}
+
+function NeedProject {
+    NeedTools $false
+    if (-not (InsideRepo) -or -not (HasCommits)) { Fail 'This project is not set up yet. Run  gitship setup  first (menu choice 1).' }
+}
+
+function DoSave {
+    NeedProject
+    $cfg = NeedConfig
+    $files = @(ChangedFiles)
+    $hadChanges = ($files.Count -gt 0)
+    if ($hadChanges) {
+        Step 'These files changed since your last save'
+        foreach ($f in ($files | Select-Object -First 15)) { Write-Host ('    ' + $f.word + ' : ' + $f.path) }
+        if ($files.Count -gt 15) { Write-Host ('    ... and ' + ($files.Count - 15) + ' more') }
+        Step 'Safety check (passwords, keys, downloads)'
+        $paths = @($files | ForEach-Object { $_.path } | Where-Object { $_ -notmatch '/$' })
+        SecretGuard $cfg $paths
+        DownloadGuard $cfg $paths
+        Good 'nothing risky found'
+        $msg = $script:Message
+        if (-not $msg) { $msg = $script:Kind }
+        if (-not $msg) {
+            if ($Yes) { Fail 'Say what you changed:  gitship save "what you changed"' }
+            $msg = Prompt 'What did you change? (one short line)' ''
+            if (-not $msg) { Fail 'Nothing was saved: a save needs a short description.' }
+        }
+        if (($msg -notmatch '^(feat|fix|docs|chore|refactor|test|style|perf)(\([^)]+\))?!?:') -and -not $Yes) {
+            $pick = Choose 'What kind of change is this?' @('A fix - something was broken', 'A new feature', 'Notes or documentation', 'Something else') 0
+            $prefix = @('', 'fix: ', 'feat: ', 'docs: ', '')[$pick]
+            $msg = $prefix + $msg
+        }
+        RunGit add -A
+        RunGit commit -q -m $msg
+        Good ('saved: ' + $msg)
+    } else {
+        Write-Host '    Nothing new to save - everything is already saved.'
+    }
+
+    if (-not (HasRemote)) {
+        Warn 'Saved on this computer only. The project is not on GitHub yet (gitship setup).'
+        return
+    }
+    $st = ProjectState
+    if ($hadChanges -or $st.unsent -gt 0 -or $st.offGitHub) {
+        Step 'Sending to GitHub'
+        try { RunGit push -q -u origin (CurrentBranch) } catch { Fail 'Your work is saved on this computer, but sending it to GitHub did not work (GitHub may have newer changes). Try  gitship sync  and then  gitship save  again.' }
+        Good 'sent to GitHub'
+    }
+    Write-Host ''
+    if ((CurrentBranch) -ne $cfg.branch) { Write-Host 'When this change is ready, type:  gitship finish' -ForegroundColor Green }
+    else { Write-Host 'Tip: for bigger changes, work on a separate copy first with  gitship start  - the main copy stays safe.' }
+}
+
+function DoSync {
+    NeedProject
+    if (-not (HasRemote)) { Fail 'The project is not on GitHub yet, so there is nothing to get. Run  gitship setup .' }
+    if (@(ChangedFiles).Count -gt 0) { Fail 'You have changes that are not saved yet. Save them first (gitship save) or put them aside (gitship undo aside).' }
+    Step 'Getting the latest from GitHub'
+    RunGit fetch origin --quiet
+    & git -C $script:Root rev-parse --abbrev-ref '@{u}' *> $null
+    if ($LASTEXITCODE -ne 0) { Write-Host '    This copy is not on GitHub yet - nothing to get.'; return }
+    try { RunGit pull --rebase --quiet } catch { Fail 'GitHub has changes that could not be combined with yours automatically. Run  git status  to see which files, or ask for help before saving anything else.' }
+    Good 'you have the latest from GitHub'
+}
+
+function DoStart {
+    NeedProject
+    $cfg = NeedConfig
+    $branch = CurrentBranch
+    if ($branch -ne $cfg.branch) { Fail ("You are already working on a separate copy ('" + $branch + "'). Save it and finish it first:  gitship finish") }
+    $what = $script:Kind
+    if (-not $what) { $what = $script:Name }
+    if (-not $what) { $what = Prompt 'Describe the change in a few words (for example: login page fix)' '' }
+    $slug = (($what.ToLower() -replace '[^a-z0-9]+', '-').Trim('-'))
+    if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
+    if (-not $slug) { Fail 'A change needs a name, for example:  gitship start "login page fix"' }
+    $new = 'change/' + $slug
+    if (& git -C $script:Root branch --list $new) { Fail ('A separate copy called ' + $new + ' already exists. Pick another name.') }
+    if (HasRemote) {
+        Step 'Getting the latest main copy'
+        & git -C $script:Root pull --ff-only --quiet 2>$null
+        if ($LASTEXITCODE -ne 0) { Warn 'Could not update from GitHub - starting from what is on this computer.' }
+    }
+    RunGit switch -c $new
+    Write-Host ''
+    Write-Host ('Started a separate copy called  ' + $new) -ForegroundColor Green
+    Write-Host '  Make your changes, then:  gitship save     When it is ready:  gitship finish'
+    Write-Host ('  The main copy (' + $cfg.branch + ') is untouched until you finish.')
+}
+
+function DoFinish {
+    NeedTools $true
+    NeedProject
+    $cfg = NeedConfig
+    $branch = CurrentBranch
+    if ($branch -eq $cfg.branch) { Fail ('You are on the main copy (' + $cfg.branch + '), so there is nothing to finish. Start a change with  gitship start .') }
+    if (-not (HasRemote)) { Fail 'The project is not on GitHub yet. Run  gitship setup  first.' }
+    if (@(ChangedFiles).Count -gt 0) { Fail 'You have changes that are not saved yet. Save them first:  gitship save' }
+
+    Step 'Sending your change to GitHub'
+    RunGit fetch origin --quiet
+    RunGit push -q -u origin $branch
+    $subjects = @((GitOut log ('origin/' + $cfg.branch + '..HEAD') --reverse '--format=%s') -split "`n" | Where-Object { $_ })
+    if ($subjects.Count -eq 0) { Fail 'There is nothing new on this copy compared with the main copy, so nothing to finish.' }
+    $title = $script:Message
+    if (-not $title) { $title = $script:Kind }
+    if (-not $title) { $title = $subjects[0].Trim() }
+    $body = (($subjects | ForEach-Object { '- ' + $_.Trim() }) -join "`n")
+
+    Push-Location $script:Root
+    try {
+        & gh pr view *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Step 'Asking GitHub to add it to the main copy (a "pull request")'
+            & gh pr create --base $cfg.branch --title $title --body $body
+            if ($LASTEXITCODE -ne 0) { Fail 'GitHub did not accept the request. Run  gitship doctor  to check your sign-in.' }
+        } else { Write-Host '    A request for this change already exists on GitHub - using it.' }
+
+        if (@($cfg.requiredChecks).Count -gt 0) {
+            Step 'Waiting for GitHub to check your change (usually 1 to 3 minutes)'
+            for ($i = 0; $i -lt 12; $i++) {
+                $old = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try { $probe = (& gh pr checks 2>&1 | Out-String) } finally { $ErrorActionPreference = $old }
+                if ($probe -notmatch 'no checks reported') { break }
+                Start-Sleep -Seconds 5
+            }
+            & gh pr checks --watch --fail-fast
+            if ($LASTEXITCODE -ne 0) { Fail 'GitHub found a problem with the change, so it was NOT added. Open the request on GitHub to see which check failed, fix it, then  gitship save  and  gitship finish  again.' }
+        }
+
+        Step 'Adding it to the main copy'
+        & gh pr merge --squash --delete-branch
+        if ($LASTEXITCODE -ne 0) { Fail 'GitHub did not add the change (it may still be checking). Wait a minute and run  gitship finish  again.' }
+    } finally { Pop-Location }
+
+    if ((CurrentBranch) -ne $cfg.branch) { RunGit switch $cfg.branch }
+    & git -C $script:Root pull --ff-only --quiet 2>$null
+    if (& git -C $script:Root branch --list $branch) { & git -C $script:Root branch -D $branch *> $null }
+    Write-Host ''
+    Write-Host ('Done. Your change is now part of the main copy (' + $cfg.branch + ') and this folder is back on it.') -ForegroundColor Green
+    Write-Host '  Next change:  gitship start      Publish a version:  gitship release minor'
+}
+
+function DoUndo {
+    NeedProject
+    $what = $script:Kind
+    if (-not $what) {
+        $pick = Choose 'What do you want to undo?' @('Put my unsaved changes aside (nothing is deleted)', 'Bring back the changes I put aside', 'Undo my last save') 0
+        $what = @('', 'aside', 'back', 'last')[$pick]
+        if (-not $what) { Fail 'Nothing was undone.' }
+    }
+    switch ($what) {
+        'aside' {
+            if (@(ChangedFiles).Count -eq 0) { Write-Host '    There are no unsaved changes to put aside.'; return }
+            RunGit stash push -u -m ('gitship ' + (Get-Date -Format 'yyyy-MM-dd HH:mm'))
+            Write-Host 'Your unsaved changes are put aside safely - nothing was deleted.' -ForegroundColor Green
+            Write-Host '  To bring them back:  gitship undo back'
+        }
+        'back' {
+            $list = @(& git -C $script:Root stash list)
+            if ($list.Count -eq 0) { Write-Host '    Nothing is put aside.'; return }
+            Write-Host ('    Bringing back: ' + $list[0])
+            try { RunGit stash pop } catch { Fail 'The changes could not be put back automatically (they clash with newer work). They are still safe in the stash: run  git stash list  to see them.' }
+            Write-Host 'Your changes are back.' -ForegroundColor Green
+        }
+        'last' {
+            if (@(ChangedFiles).Count -gt 0) { Fail 'You have unsaved changes. Save them or put them aside first (gitship undo aside).' }
+            $subject = GitOut log -1 '--format=%s'
+            if (& git -C $script:Root tag --points-at HEAD) { Fail ('The last save ("' + $subject + '") is a published version. Publish a new version instead of undoing it.') }
+            & git -C $script:Root rev-parse --verify 'HEAD~1' *> $null
+            if ($LASTEXITCODE -ne 0) { Fail 'That is the very first save of the project - it cannot be undone.' }
+            $pushed = $false
+            & git -C $script:Root rev-parse --abbrev-ref '@{u}' *> $null
+            if ($LASTEXITCODE -eq 0) { $pushed = ([int](GitOut rev-list --count '@{u}..HEAD') -eq 0) }
+            if ($pushed) {
+                if (-not (Ask ('Undo your last save "' + $subject + '"? It is already on GitHub, so a new save that reverses it is added (nothing is lost).'))) { Fail 'Nothing was undone.' }
+                RunGit revert --no-edit HEAD
+                RunGit push -q
+                Write-Host 'The last save is reversed on GitHub.' -ForegroundColor Green
+            } else {
+                if (-not (Ask ('Undo your last save "' + $subject + '"? Your files stay exactly as they are; the changes just become "not saved" again.'))) { Fail 'Nothing was undone.' }
+                RunGit reset --soft 'HEAD~1'
+                Write-Host 'The last save is undone. Your files are unchanged.' -ForegroundColor Green
+            }
+        }
+        default { Fail 'Say what to undo:  gitship undo aside | back | last' }
+    }
+}
+
+function DoLearn {
+    Write-Host ''
+    Write-Host 'The words, in plain language' -ForegroundColor Cyan
+    Write-Host ''
+    Write-Host '  git          the program that remembers every version of your files, so you can go back and see who changed what.'
+    Write-Host '  GitHub       a website that keeps a copy of your project online (backup, history, sharing).'
+    Write-Host '  repository   one project and its whole history. "repo" for short.'
+    Write-Host '  save         (called a "commit") a snapshot of your files with a short note about what you changed.'
+    Write-Host '  send         (called a "push") copy your saves from this computer to GitHub.'
+    Write-Host '  get          (called a "pull") copy newer saves from GitHub to this computer.'
+    Write-Host '  main copy    (called the "main branch") the official, working version of your project.'
+    Write-Host '  separate copy (a "branch") a safe place to try a change without touching the main copy.'
+    Write-Host '  review request (a "pull request") asking GitHub to add your separate copy to the main copy after checking it.'
+    Write-Host '  checks       (called "CI") tests GitHub runs by itself on every change.'
+    Write-Host '  version      a numbered release such as 1.2.3 - first number: big change, second: new feature, third: small fix.'
+    Write-Host '  tag          the label that marks a published version in the history (v1.2.3).'
+    Write-Host '  release      a published version on GitHub with notes and downloads.'
+    Write-Host ''
+    Write-Host 'A normal day:' -ForegroundColor Cyan
+    Write-Host '  gitship start "short name"   begin a change on a separate copy'
+    Write-Host '  gitship save "what I did"    save it and send it to GitHub (as often as you like)'
+    Write-Host '  gitship finish               GitHub checks it, then it joins the main copy'
+    Write-Host '  gitship release minor        publish a new version when you are ready'
+    Write-Host ''
+    Write-Host 'Working alone on something small? You can skip start/finish and just use  gitship save  on the main copy.'
+}
+
+function DoMenu {
+    NeedTools $false
+    if ($script:Root.TrimEnd('\', '/') -ieq ([System.IO.Path]::GetFullPath($script:Here)).TrimEnd('\', '/')) {
+        Write-Host 'gitship works on a project folder. Open a terminal in your project folder and type  gitship'
+        Write-Host 'or drag a project folder onto  "Drop a project folder here.cmd"'
+        return
+    }
+    while ($true) {
+        $st = ProjectState
+        $suggest = Suggest $st
+        Write-Host ''
+        Write-Host ('=== gitship ' + $script:Version + ' ===') -ForegroundColor Cyan
+        ShowState $st
+        Write-Host ''
+        Write-Host '   1  Put this project on GitHub (first time)'
+        Write-Host '   2  Save my changes'
+        Write-Host '   3  Start a new change on a separate copy'
+        Write-Host '   4  Finish my change (add it to the main copy)'
+        Write-Host '   5  Publish a new version'
+        Write-Host '   6  Get the latest from GitHub'
+        Write-Host '   7  See what is going on'
+        Write-Host '   8  Undo something'
+        Write-Host '   9  Check my project for problems'
+        Write-Host '  10  Is my computer ready?'
+        Write-Host '  11  Explain the words (commit, branch ...)'
+        Write-Host '   0  Quit'
+        Write-Host ('  Suggested right now: ' + $suggest) -ForegroundColor Green
+        $choice = ReadLine 'What do you want to do? (type a number)'
+        if ($script:Eof -or $choice -eq '0' -or $choice -ieq 'q') { return }
+        if (-not $choice) { continue }
+        $script:Kind = ''
+        $script:Message = ''
+        $script:Name = ''
+        try {
+            switch ($choice) {
+                '1' { DoSetup }
+                '2' { DoSave }
+                '3' { DoStart }
+                '4' { DoFinish }
+                '5' {
+                    if (Ask 'Do a practice run first - it shows what would happen and changes nothing?') { $script:DryRun = [switch]$true }
+                    try { DoRelease } finally { $script:DryRun = [switch]$false }
+                }
+                '6' { DoSync }
+                '7' { DoStatus }
+                '8' { DoUndo }
+                '9' { DoCheck }
+                '10' { DoDoctor }
+                '11' { DoLearn }
+                default { Write-Host '  That is not on the list - type a number from the menu.' -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ''
+            Write-Host ('Problem: ' + $_.Exception.Message) -ForegroundColor Red
+        }
+        Write-Host ''
+        [void](ReadLine 'Press Enter to go back to the menu...')
+        if ($script:Eof) { return }
     }
 }
 
@@ -745,22 +1178,20 @@ function DoRelease {
 
 function DoStatus {
     NeedTools $false
-    if (-not (InsideRepo)) { Fail 'This folder is not a git repository yet. Run:  gitship setup' }
-    $cfg = LoadConfig
-    if ($cfg) { Write-Host ('project: ' + (Split-Path -Leaf $script:Root) + '   type: ' + $cfg.type + '   branch: ' + $cfg.branch) }
-    Step 'Branch and changes'
-    RunGit status -sb
-    if (HasCommits) {
-        Step 'Last commits'
-        RunGit log --oneline -n 8
-        Step 'Latest tags'
+    $st = ProjectState
+    Step 'Where things stand'
+    ShowState $st
+    if ($st.repo -and (HasCommits)) {
+        Step 'Your latest saves'
+        RunGit log -n 6 '--format=    %ar   %s'
+        Step 'Published versions'
         $tags = @(& git -C $script:Root tag --sort=-creatordate | Select-Object -First 3)
-        if ($tags.Count -eq 0) { Write-Host '    (no release yet)' } else { $tags | ForEach-Object { Write-Host ('    ' + $_) } }
+        if ($tags.Count -eq 0) { Write-Host '    (no version published yet)' } else { $tags | ForEach-Object { Write-Host ('    ' + $_) } }
     }
-    if ((Have 'gh') -and (HasRemote)) {
+    if ((Have 'gh') -and $st.remote) {
         Step 'GitHub: latest check runs'
         & gh run list --limit 5
-        Step 'GitHub: releases'
+        Step 'GitHub: published releases'
         & gh release list --limit 3
     }
 }
@@ -780,7 +1211,9 @@ function DoDoctor {
     Write-Host ('    PowerShell ' + $PSVersionTable.PSVersion.ToString() + '   gitship ' + $script:Version)
     if (Have 'git') { Good ((& git --version) + '') } else { Bad 'git is missing - install:  winget install Git.Git'; $problems++ }
     if (Have 'gh') {
-        Good ((& gh --version | Select-Object -First 1) + '')
+        $ghv = ((& gh --version | Select-Object -First 1) + '').Trim()
+        if (-not $ghv) { $ghv = 'GitHub CLI found' }
+        Good $ghv
         & gh auth status *> $null
         if ($LASTEXITCODE -eq 0) { Good ('signed in to GitHub as ' + (& gh api user --jq .login | Out-String).Trim()) } else { Bad 'not signed in - run:  gh auth login --web'; $problems++ }
     } else { Bad 'GitHub CLI is missing - install:  winget install GitHub.cli'; $problems++ }
@@ -810,7 +1243,7 @@ function DoInstall {
     Step ('Installing gitship to ' + $dest)
     if ($dest -ne [System.IO.Path]::GetFullPath($script:Here)) {
         if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }
-        foreach ($f in @('gitship.ps1', 'gitship.cmd', 'README.md', 'CHANGELOG.md')) {
+        foreach ($f in @('gitship.ps1', 'gitship.cmd', 'Drop a project folder here.cmd', 'README.md', 'CHANGELOG.md')) {
             if (Test-Path (Join-Path $script:Here $f)) { Copy-Item -LiteralPath (Join-Path $script:Here $f) -Destination $dest -Force }
         }
         Copy-Item -LiteralPath (Join-Path $script:Here 'templates') -Destination $dest -Recurse -Force
@@ -834,28 +1267,48 @@ function DoInstall {
 }
 
 function ShowHelp {
-    Write-Host ('gitship ' + $script:Version + ' - puts any project on GitHub and publishes versions of it')
+    Write-Host ('gitship ' + $script:Version + ' - an easy way to put any project on GitHub and keep it organised')
     Write-Host ''
-    Write-Host '  gitship install               put gitship on your PATH (once per computer)'
-    Write-Host '  gitship doctor                is this computer ready? (git, GitHub CLI, sign-in)'
-    Write-Host '  gitship init                  look at the project, write .gitship.json and the missing standard files'
-    Write-Host '  gitship setup                 create the GitHub repository, push, switch on protections'
-    Write-Host '  gitship check                 run the project checks and the secret scan'
-    Write-Host '  gitship release current       publish the version already in the project (first release)'
-    Write-Host '  gitship release patch|minor|major   next version, changelog, tag, push'
-    Write-Host '  gitship status                where things stand'
+    Write-Host '  gitship                 open the menu (it asks what you want to do, in plain words)'
     Write-Host ''
-    Write-Host '  -DryRun  show what a release would do     -Yes  do not ask for confirmation     -Private  private repository'
-    Write-Host '  -Name x  repository name (default: the folder name)     -Path dir  project folder (default: here)'
+    Write-Host 'First time'
+    Write-Host '  gitship install         put gitship on your PATH (once per computer)'
+    Write-Host '  gitship doctor          is this computer ready? (git, GitHub CLI, sign-in)'
+    Write-Host '  gitship setup           put this project on GitHub (once per project)'
+    Write-Host ''
+    Write-Host 'Every day'
+    Write-Host '  gitship save "what I did"     save your changes and send them to GitHub'
+    Write-Host '  gitship start "short name"    begin a change on a separate copy (the safe way)'
+    Write-Host '  gitship finish                GitHub checks it, then it joins the main copy'
+    Write-Host '  gitship sync                  get the latest from GitHub'
+    Write-Host '  gitship undo [aside|back|last]   put changes aside / bring them back / undo the last save'
+    Write-Host ''
+    Write-Host 'When a version is ready'
+    Write-Host '  gitship release patch|minor|major|current     (add -DryRun to practice)'
+    Write-Host ''
+    Write-Host 'Looking around'
+    Write-Host '  gitship status          where things stand      gitship check     look for problems'
+    Write-Host '  gitship init            write .gitship.json and the standard files (setup does this too)'
+    Write-Host '  gitship learn           the words explained (commit, branch, pull request ...)'
+    Write-Host ''
+    Write-Host '  Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Name x repository name   -Path dir other folder'
     Write-Host '  More:  README.md next to this script'
 }
 
 try {
     switch ($Command) {
+        'menu'    { DoMenu }
+        'help'    { ShowHelp }
+        'learn'   { DoLearn }
         'install' { DoInstall }
         'doctor'  { DoDoctor }
         'init'    { NeedTools $false; DoInit $false }
         'setup'   { DoSetup }
+        'save'    { DoSave }
+        'start'   { DoStart }
+        'finish'  { DoFinish }
+        'sync'    { DoSync }
+        'undo'    { DoUndo }
         'check'   { DoCheck }
         'release' { DoRelease }
         'status'  { DoStatus }

@@ -10,7 +10,8 @@ export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null PATH
 pass=0; fail=0
 ok(){ if ( eval "$2" ); then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
 P=""; newp(){ P=$T/$1; rm -rf $P; mkdir -p $P; }
-gs(){ (cd "$P" && "$PW" -NoProfile -File "$GS/gitship.ps1" "$@"); }
+gs(){ (cd "$P" && "$PW" -NoProfile -File "$GS/gitship.ps1" "$@" < /dev/null); }
+gsi(){ local typed="$1"; shift; (cd "$P" && printf "$typed" | "$PW" -NoProfile -File "$GS/gitship.ps1" "$@"); }
 g(){ git -C "$P" "$@"; }
 cfg(){ python3 -c "import json,sys; d=json.load(open('$P/.gitship.json')); print(eval(sys.argv[1]))" "$1"; }
 has(){ grep -q -- "$1" "$2"; }
@@ -82,7 +83,9 @@ gs release current -Yes > $T/d1.out 2>&1; rc=$?
 ok "release current publishes the version already in the code" "[ $rc -eq 0 ] && [ \"\$(g cat-file -t v1.2.3)\" = tag ] && git -C $T/remote.git tag -l | grep -qx v1.2.3"
 printf '\n// tidy\n' >> $P/main.go; g commit -qam "fix: tidy comment"
 gs release patch -DryRun > $T/d2.out 2>&1
-ok "dry run: right version, nothing changed" "has '1.2.4' $T/d2.out && has 'main.go' $T/d2.out && [ -z \"\$(g tag -l v1.2.4)\" ] && [ -z \"\$(g status --porcelain)\" ]"
+ok "dry run: shows the plan, nothing changed" "has '1.2.4' $T/d2.out && has 'main.go' $T/d2.out && has 'Practice run' $T/d2.out && has 'without -DryRun' $T/d2.out && [ -z \"\$(g tag -l v1.2.4)\" ] && [ -z \"\$(g status --porcelain)\" ]"
+gsi 'n\n' release patch > $T/d2b.out 2>&1; rc=$?
+ok "answering no to the question changes nothing (no changelog edit, no commit, no tag)" "[ $rc -ne 0 ] && has 'This is what will happen' $T/d2b.out && has 'Nothing was changed' $T/d2b.out && [ -z \"\$(g status --porcelain)\" ] && [ -z \"\$(g tag -l v1.2.4)\" ] && [ \"\$(g log -1 --format=%s)\" = 'fix: tidy comment' ]"
 gs release patch -Yes > $T/d3.out 2>&1; rc=$?
 ok "patch release: code, changelog, commit, tag, push" "[ $rc -eq 0 ] && has 'const version = \"1.2.4\"' $P/main.go && sed -n 1,6p $P/CHANGELOG.md | grep -q '## 1.2.4' && sed -n 1,6p $P/CHANGELOG.md | grep -q -- '- fix: tidy comment' && [ \"\$(g log -1 --format=%s)\" = 'chore: release v1.2.4' ] && git -C $T/remote.git tag -l | grep -qx v1.2.4 && [ \"\$(git -C $T/remote.git rev-parse main)\" = \"\$(g rev-parse HEAD)\" ]"
 ok "the release commit is gofmt-clean" "[ -z \"\$(cd $P && gofmt -l .)\" ]"
@@ -176,14 +179,89 @@ ok "a build that produces no files stops the release" "[ $rc -ne 0 ] && has 'pro
 echo "##### H. doctor, status, install, help"
 mk_go; gs setup -Yes >/dev/null 2>&1
 gs doctor > $T/h1.out 2>&1; ok "doctor reports the project and GitHub connection" "[ \$? -eq 0 ] && has 'signed in to GitHub as tester' $T/h1.out && has '.gitship.json found' $T/h1.out && has 'connected to' $T/h1.out"
-gs status > $T/h2.out 2>&1; ok "status shows branch, tags and GitHub runs" "[ \$? -eq 0 ] && has 'Latest tags' $T/h2.out && has 'GitHub: releases' $T/h2.out"
-gs > $T/h3.out 2>&1; ok "help lists the commands" "has 'gitship release' $T/h3.out && has 'gitship setup' $T/h3.out"
+gs status > $T/h2.out 2>&1; ok "status shows where things stand, saves, published versions and GitHub runs" "[ \$? -eq 0 ] && has 'Where things stand' $T/h2.out && has 'Published versions' $T/h2.out && has 'GitHub: published releases' $T/h2.out"
+gs help > $T/h3.out 2>&1; ok "help lists the commands, grouped by situation" "has 'gitship release' $T/h3.out && has 'gitship setup' $T/h3.out && has 'gitship save' $T/h3.out && has 'Every day' $T/h3.out"
 gs release > $T/h4.out 2>&1; ok "release without a kind explains the choices" "[ \$? -ne 0 ] && has 'current | patch | minor | major' $T/h4.out"
 newp bare; gs release patch > $T/h5.out 2>&1; ok "release before init points to gitship init" "[ \$? -ne 0 ] && has 'gitship init' $T/h5.out"
 cd $T; "$PW" -NoProfile -File "$GS/gitship.ps1" install -To $T/inst > $T/h6.out 2>&1
-ok "install copies the tool and its templates" "[ -f $T/inst/gitship.ps1 ] && [ -f $T/inst/gitship.cmd ] && [ -f $T/inst/templates/ci-go.yml ] && [ -f $T/inst/templates/gitship-release.py ]"
+ok "install copies the tool and its templates" "[ -f $T/inst/gitship.ps1 ] && [ -f $T/inst/gitship.cmd ] && [ -f $T/inst/templates/ci-go.yml ] && ls $T/inst | grep -q "Drop a project folder" && [ -f $T/inst/templates/gitship-release.py ]"
 mk_node; (cd $P && "$PW" -NoProfile -File $T/inst/gitship.ps1 init -Yes >/dev/null 2>&1); ok "the installed copy works (finds its templates)" "[ -f $P/.github/workflows/ci.yml ] && has setup-node $P/.github/workflows/ci.yml"
 ok "PowerShell parses the script without errors" "\"$PW\" -NoProfile -Command '\$e=\$null;\$t=\$null;[void][System.Management.Automation.Language.Parser]::ParseFile(\"$GS/gitship.ps1\",[ref]\$t,[ref]\$e);exit \$e.Count'"
+
+
+echo "##### I. everyday commands"
+mk_go; gs setup -Yes >/dev/null 2>&1
+printf '\n// one\n' >> $P/main.go
+gs save "fix: tidy one" -Yes > $T/i1.out 2>&1; rc=$?
+ok "save: commits with the message and sends it to GitHub" "[ $rc -eq 0 ] && [ \"\$(g log -1 --format=%s)\" = 'fix: tidy one' ] && [ \"\$(git -C $T/remote.git rev-parse main)\" = \"\$(g rev-parse HEAD)\" ] && has 'sent to GitHub' $T/i1.out"
+ok "save: lists the changed files in plain words" "has 'changed : main.go' $T/i1.out"
+gs save -Yes > $T/i2.out 2>&1; ok "save with nothing changed says so" "[ \$? -eq 0 ] && has 'Nothing new to save' $T/i2.out"
+printf '\n// two\n' >> $P/main.go; gs save -Yes > $T/i3.out 2>&1; rc=$?
+ok "save without a description is refused (with -Yes)" "[ $rc -ne 0 ] && has 'Say what you changed' $T/i3.out && [ \"\$(g log -1 --format=%s)\" = 'fix: tidy one' ]"
+gsi '2\n' save "tidy two" > $T/i4.out 2>&1
+ok "save asks what kind of change it is and adds feat:" "[ \"\$(g log -1 --format=%s)\" = 'feat: tidy two' ]"
+printf '\n// three\n' >> $P/main.go; gsi 'added a note\n4\n' save > $T/i5.out 2>&1
+ok "save asks for the description when none is given" "[ \"\$(g log -1 --format=%s)\" = 'added a note' ] && has 'What did you change' $T/i5.out"
+printf 'const k = "AIza%s"\n' "$(printf 'a%.0s' $(seq 1 35))" > $P/secret.txt
+gs save "docs: oops" -Yes > $T/i6.out 2>&1; rc=$?
+ok "save stops on a secret and commits nothing" "[ $rc -ne 0 ] && has 'secret.txt:1' $T/i6.out && ! has 'AIzaaaaaaaa' $T/i6.out && [ \"\$(g log -1 --format=%s)\" = 'added a note' ]"
+rm -f $P/secret.txt
+
+echo "   -- a change on a separate copy"
+gs start "Login page fix!" > $T/i7.out 2>&1; rc=$?
+ok "start makes change/login-page-fix" "[ $rc -eq 0 ] && [ \"\$(g branch --show-current)\" = change/login-page-fix ]"
+gs start "another" > $T/i8.out 2>&1; ok "start refuses while a separate copy is open" "[ \$? -ne 0 ] && has 'already working on a separate copy' $T/i8.out"
+printf '\n// login\n' >> $P/main.go; gs save "fix: login page" -Yes > $T/i9.out 2>&1
+ok "save on the separate copy sends that copy to GitHub" "git -C $T/remote.git rev-parse change/login-page-fix >/dev/null 2>&1 && has 'gitship finish' $T/i9.out"
+printf '\n// bad\n' >> $P/main.go; gs finish > $T/i10.out 2>&1; ok "finish refuses unsaved changes" "[ \$? -ne 0 ] && has 'not saved yet' $T/i10.out"; g checkout -q -- main.go
+: > $T/gh.log; GS_FAKE_CHECKS=fail gs finish > $T/i11.out 2>&1; rc=$?
+ok "finish: asks GitHub for the review request with the first save as title" "has 'pr create --base main --title fix: login page' $T/gh.log"
+ok "finish: failing GitHub checks stop it and nothing is merged" "[ $rc -ne 0 ] && has 'found a problem' $T/i11.out && ! has 'pr merge' $T/gh.log && [ \"\$(g branch --show-current)\" = change/login-page-fix ]"
+: > $T/gh.log; gs finish > $T/i12.out 2>&1; rc=$?
+ok "finish again: reuses the open request, waits for checks, merges" "[ $rc -eq 0 ] && has 'already exists on GitHub' $T/i12.out && ! has 'pr create' $T/gh.log && has 'pr checks --watch' $T/gh.log && has 'pr merge --squash --delete-branch' $T/gh.log"
+ok "finish: back on main, change is in the main copy, small copy gone" "[ \"\$(g branch --show-current)\" = main ] && has '// login' $P/main.go && [ -z \"\$(g branch --list 'change/*')\" ] && [ \"\$(git -C $T/remote.git log -1 --format=%s main)\" = 'fix: login page' ]"
+gs finish > $T/i13.out 2>&1; ok "finish on main explains there is nothing to finish" "[ \$? -ne 0 ] && has 'nothing to finish' $T/i13.out"
+
+echo "   -- get the latest, and undo"
+rm -rf $T/other; git clone -q $T/remote.git $T/other; printf 'from elsewhere\n' > $T/other/NOTES.md; git -C $T/other add -A; git -C $T/other -c user.name=o -c user.email=o@o commit -qm "docs: notes"; git -C $T/other push -q origin main
+printf '\n// pending\n' >> $P/main.go; gs sync > $T/i14.out 2>&1; ok "sync refuses while changes are unsaved" "[ \$? -ne 0 ] && has 'not saved yet' $T/i14.out"
+gs undo aside > $T/i15.out 2>&1
+ok "undo aside puts changes away, nothing deleted" "[ \$? -eq 0 ] && [ -z \"\$(g status --porcelain)\" ] && [ \$(g stash list | wc -l) -eq 1 ] && ! has '// pending' $P/main.go"
+gs sync > $T/i16.out 2>&1; ok "sync brings the newest changes from GitHub" "[ \$? -eq 0 ] && [ -f $P/NOTES.md ] && has 'latest from GitHub' $T/i16.out"
+gs undo back > $T/i17.out 2>&1; ok "undo back returns the changes that were put aside" "has '// pending' $P/main.go && [ \$(g stash list | wc -l) -eq 0 ]"
+g checkout -q -- main.go
+printf '\n// local only\n' >> $P/main.go; g commit -qam "wip: local only"
+gs undo last -Yes > $T/i18.out 2>&1
+ok "undo last (not sent yet): the save is undone, the files stay" "[ \$? -eq 0 ] && [ \"\$(g log -1 --format=%s)\" != 'wip: local only' ] && has '// local only' $P/main.go && [ -n \"\$(g status --porcelain)\" ]"
+g checkout -q -- main.go
+printf '\n// sent\n' >> $P/main.go; gs save "fix: sent change" -Yes >/dev/null 2>&1
+gs undo last -Yes > $T/i19.out 2>&1; rc=$?
+ok "undo last (already on GitHub): a reversing save is added and sent" "[ $rc -eq 0 ] && g log -1 --format=%s | grep -q '^Revert' && ! has '// sent' $P/main.go && [ \"\$(git -C $T/remote.git rev-parse main)\" = \"\$(g rev-parse HEAD)\" ]"
+g tag -a v9.9.9 -m x; gs undo last -Yes > $T/i20.out 2>&1; ok "undo last refuses a published version" "[ \$? -ne 0 ] && has 'published version' $T/i20.out"; g tag -d v9.9.9 >/dev/null
+gs undo > $T/i21.out 2>&1; ok "undo with no choice does nothing" "[ \$? -ne 0 ] && has 'Nothing was undone' $T/i21.out"
+
+echo "##### J. the menu and the plain-language guide"
+mk_go; gs setup -Yes >/dev/null 2>&1
+gsi '' > $T/j1.out 2>&1; rc=$?
+ok "menu opens, shows the project and a suggestion, and ends cleanly when input ends" "[ $rc -eq 0 ] && has '=== gitship' $T/j1.out && has 'Working on   : main (the main copy' $T/j1.out && has 'Suggested right now: 3' $T/j1.out"
+gsi '7\n\n0\n' > $T/j2.out 2>&1
+ok "menu: choosing 7 shows where things stand, 0 quits" "has 'Where things stand' $T/j2.out && has 'Your latest saves' $T/j2.out"
+gsi '99\n\n0\n' > $T/j3.out 2>&1; ok "menu: a wrong number is explained" "has 'not on the list' $T/j3.out"
+printf '\n// via menu\n' >> $P/main.go
+gsi '2\nfix: via the menu\n\n0\n' > $T/j4.out 2>&1
+ok "menu: save from the menu works and the menu suggested it" "[ \"\$(g log -1 --format=%s)\" = 'fix: via the menu' ]"
+printf '\n// again\n' >> $P/main.go; gsi '' > $T/j5.out 2>&1; ok "menu suggests saving when files changed" "has 'Not saved    : 1 file(s) changed' $T/j5.out && has 'Suggested right now: 2' $T/j5.out"; g checkout -q -- main.go
+mk_tags; gsi '' > $T/j6.out 2>&1; ok "menu in a project that is not set up suggests choice 1" "has 'not set up yet' $T/j6.out && has 'Suggested right now: 1' $T/j6.out"
+gsi '11\n\n0\n' > $T/j7.out 2>&1; ok "menu: the words explained" "has 'pull request' $T/j7.out && has 'A normal day' $T/j7.out"
+gs learn > $T/j8.out 2>&1; ok "gitship learn explains commit, branch, tag, release" "has 'a \"commit\"' $T/j8.out && has 'a \"branch\"' $T/j8.out && has 'tag ' $T/j8.out && has 'release ' $T/j8.out"
+(cd $T/inst && printf '' | "$PW" -NoProfile -File $T/inst/gitship.ps1 > $T/j9.out 2>&1); ok "the menu in gitship's own folder explains how to start" "has 'works on a project folder' $T/j9.out"
+
+echo "   -- plain-language questions"
+mk_go; gsi 'y\nmy-fancy-name\n2\ny\n' setup > $T/j10.out 2>&1; rc=$?
+ok "setup asks the name and who may see it, then creates a private project" "[ $rc -eq 0 ] && has 'repo create my-fancy-name --private' $T/gh.log && has 'Who should be able to see this project' $T/j10.out"
+mk_go; gs setup -Yes >/dev/null 2>&1; gsi '2\ny\n' release > $T/j11.out 2>&1; rc=$?
+ok "release asks the kind in plain words (with the new version numbers) and publishes" "[ $rc -eq 0 ] && has 'A new feature:  1.2.3 -> 1.3.0' $T/j11.out && git -C $T/remote.git tag -l | grep -qx v1.3.0"
+gs release -Yes > $T/j12.out 2>&1; ok "release with -Yes and no kind never guesses" "[ \$? -ne 0 ] && has 'Say which kind' $T/j12.out"
 
 echo; echo "RESULT: $pass passed, $fail failed"
 [ $fail -eq 0 ]
