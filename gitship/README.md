@@ -1,21 +1,32 @@
 # gitship - GitHub made easy
 
 gitship puts any project on GitHub and helps you look after it: it saves your work, keeps it organised, checks it, and
-publishes versions. **You do not need to know git.** You type `gitship`, it shows a menu in plain words, and it explains
-what it is about to do before it does it.
+publishes versions. **You do not need to know git.** You start it, it **asks which project** (you paste the folder path, or pick
+one you used before), then it **asks what you want to do** - start a new repository, make an update with a comment, publish a version,
+undo something - in plain words, and it explains what it is about to do before it does it.
 
 It works the same for **every project**: Go, Node, Python, Google Apps Script, websites, notes, anything.
 
 ```
+Which project do you want to work on?
+  1  my-tool   C:\Projects\my-tool
+  2  portal    D:\Work\portal
+  3  Another folder - I will type or paste its path
+  4  Start a brand-new project in a new folder
+  5  Browse for the folder in a window
+  0  Quit
+Type a number, or paste the folder path [1]
+
 === gitship ===
   Project      : my-tool  (Go)
+  Folder       : C:\Projects\my-tool
   GitHub       : https://github.com/you/my-tool
   Working on   : main (the main copy of your project)
   Not saved    : 3 file(s) changed since your last save
   Sent         : everything is on GitHub
 
-   1  Put this project on GitHub (first time)
-   2  Save my changes
+   1  Start a new GitHub repository for this project (first time)
+   2  Make an update - save my changes with a comment and send them to GitHub
    3  Start a new change on a separate copy
    4  Finish my change (add it to the main copy)
    5  Publish a new version
@@ -25,6 +36,7 @@ It works the same for **every project**: Go, Node, Python, Google Apps Script, w
    9  Check my project for problems
   10  Is my computer ready?
   11  Explain the words (commit, branch ...)
+   P  Work on a different project
    0  Quit
   Suggested right now: 2
 ```
@@ -45,11 +57,11 @@ winget install GitHub.cli
 Then close the window and open a new one.
 
 **Step 2 - install gitship.** Unzip this package anywhere and double-click **`install.cmd`**.
-Open a **new** PowerShell window afterwards.
+It puts a **gitship** icon on your Desktop - that is how you start it from now on (or type `gitship` in a new PowerShell window).
 
 > If Windows says "Windows protected your PC", click *More info*, then *Run anyway* - that is normal for a file you downloaded.
 
-**Step 3 - check everything.** In the new window type:
+**Step 3 - check everything.** Open a new PowerShell window and type:
 
 ```
 gitship doctor
@@ -63,29 +75,32 @@ You need a free GitHub account: <https://github.com/signup>.
 
 ## 2. Put a project on GitHub (once per project)
 
-Open PowerShell **in your project folder** (in File Explorer: open the folder, click the address bar, type `powershell`, Enter),
-then:
+Double-click the **gitship** icon on your Desktop (or type `gitship`). It asks:
 
-```
-gitship
-```
+> **Which project do you want to work on?**
 
-Choose **1  Put this project on GitHub**. It will:
+- **Paste the folder path.** In File Explorer: right-click the project folder, choose *Copy as path*, paste it here
+  (quotes are fine). On Windows you can also choose *Browse for the folder in a window*.
+- **A folder that does not exist yet?** It offers to create it as a brand-new project - that is how you start a new repository from scratch.
+- **Next time** your projects are in the list: just press Enter (or the number). It remembers your last 8.
+
+Then choose **1  Start a new GitHub repository for this project**. It will:
 
 1. look at your project and tell you what it found;
-2. add the standard files a project should have (a `.gitignore` that keeps passwords out, automatic checks, a security note) -
-   **nothing you already have is changed**;
+2. add the standard files a project should have (a `.gitignore` that keeps passwords out, automatic checks, a security note,
+   a README if there is none) - **nothing you already have is changed**;
 3. scan your files for **passwords, keys and tokens** and stop if it finds any (see "Safety" below);
 4. ask the name and **who may see it** (everyone / only you), then create the project on GitHub and send the files;
 5. switch on GitHub's protections (security alerts, secret scanning, safety rules for the main copy).
 
-You can also drag your project folder onto **`Drop a project folder here.cmd`** instead of opening PowerShell.
+Prefer a window-free shortcut? Drag a project folder onto **`Drop a project folder here.cmd`** - it skips the question and opens that project.
+Working on several projects in one sitting? Choose **P** in the menu to switch.
 
 ## 3. Every day
 
 There are two ways to work. Pick the one you like - you can mix them.
 
-**The simple way - save as you go**
+**The simple way - make an update with a comment** (menu choice 2, or in one line)
 
 ```
 gitship save "what I did"
@@ -208,7 +223,7 @@ If you already have your own GitHub workflows, they are kept - then list their j
 
 | You see | Do this |
 |---|---|
-| `gitship` is not recognised | open a **new** PowerShell window after installing, or run `install.cmd` again |
+| `gitship` is not recognised | use the Desktop icon, or open a **new** PowerShell window after installing, or run `install.cmd` again |
 | `git` / `gh` not recognised | `winget install Git.Git` and `winget install GitHub.cli`, then a new window |
 | "running scripts is disabled" | you started `gitship.ps1` directly - type `gitship` (the shortcut) instead |
 | "Possible secrets - nothing was saved" | open the file and line it names, move the secret out; if it is a harmless example, add the file to `allow` |
@@ -224,10 +239,10 @@ On macOS/Linux use PowerShell 7: `pwsh gitship.ps1`.
 
 ## 10. What has been tested - and what has not
 
-Tested (115 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
+Tested (129 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
 the files for Go, Node, Python, Apps Script, VERSION-file and tag-only projects; setting up against a stand-in for GitHub (the real
 GitHub CLI's options were checked against its own help); save, start, finish (including GitHub's checks failing), sync, undo (all
-three kinds), the menu (including typing wrong numbers and input ending), the plain-language questions, every refusal
+three kinds), the menu and the which-project question (pasted paths, quoted paths, recent projects, a missing folder, a brand-new project, a folder inside a project, switching project, wrong numbers, input ending), the plain-language questions, every refusal
 (secrets, downloads, unsaved changes, wrong place, GitHub ahead, failing tests, existing label, disagreeing version files), the release
 script that runs on GitHub, and a run on a real Go project.
 
@@ -237,6 +252,6 @@ typed and what you saw and it gets fixed the same way.
 
 ## Files
 
-`gitship.cmd` the shortcut that runs it - `install.cmd` one-click install - `Drop a project folder here.cmd` drag a folder onto it -
+`install.cmd` one-click install (puts the gitship icon on your Desktop) - `Start gitship.cmd` double-click to start - `gitship.cmd` the shortcut for the terminal - `Drop a project folder here.cmd` drag a folder onto it -
 `gitship.ps1` the tool - `templates/` the CI and release workflows and security files it copies into projects (edit them if you like) -
 `tests/` the test suite - `CHANGELOG.md`.

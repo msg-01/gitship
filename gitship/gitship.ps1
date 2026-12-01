@@ -3,7 +3,7 @@
   gitship - an easy way to put any project on GitHub, keep your work saved and organised, and publish versions.
 
 .DESCRIPTION
-  Just type  gitship  in your project folder: a menu asks what you want to do, in plain words.
+  Just type  gitship : it asks which project (a folder path, or one of your recent projects), then what you want to do.
 
   First time on a computer:  gitship install      then   gitship doctor
   First time for a project:  gitship setup
@@ -36,11 +36,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.1.0'
+$script:Version = '1.2.0'
 $script:Kind = $Kind
 $script:Message = $Message
 $script:Name = $Name
 $script:Eof = $false
+$script:ExplicitPath = $PSBoundParameters.ContainsKey('Path')
 $script:Here = $PSScriptRoot
 $script:IsWin = ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
 
@@ -109,9 +110,15 @@ function FindRoot($start) {
     return $first
 }
 
-if ($Command -in @('init', 'setup')) { $script:Root = [System.IO.Path]::GetFullPath($Path) } else { $script:Root = FindRoot $Path }
-$script:Root = $script:Root.TrimEnd('\', '/')
-if ($script:Root -eq '') { $script:Root = '/' }
+if ($Command -in @('init', 'setup')) { $script:Root = [System.IO.Path]::GetFullPath($Path) }
+elseif ($Command -eq 'menu' -and -not $script:ExplicitPath) { $script:Root = '' }   # the menu asks which project
+else { $script:Root = FindRoot $Path }
+function SetRoot($dir) {
+    $r = ([string]$dir).TrimEnd('\', '/')
+    if ($r -eq '') { $r = '/' }
+    $script:Root = $r
+}
+if ($script:Root) { SetRoot $script:Root }
 
 # ------------------------------------------------------------ git and gh helpers
 
@@ -581,6 +588,9 @@ function DoInit([bool]$quiet) {
         }
     } else { MakeFile '.gitignore' (IgnoreFor $cfg.type) $made }
     MakeFile '.gitattributes' (AttributesFor $cfg.type) $made
+    if (@(Get-ChildItem -LiteralPath $script:Root -Filter 'README*' -File -ErrorAction SilentlyContinue).Count -eq 0) {
+        MakeFile 'README.md' ('# ' + (Split-Path -Leaf $script:Root) + "`n`nDescribe your project here.`n") $made
+    }
     if (-not $haveWorkflows) { MakeFile '.github/workflows/ci.yml' ((TemplateText (CiTemplateFor $cfg.type)).Replace('__BRANCH__', $branch)) $made }
     if (-not $haveRelease) {
         MakeFile '.github/workflows/release.yml' ((TemplateText 'release.yml').Replace('__TAG_GLOB__', $glob)) $made
@@ -832,6 +842,147 @@ function DoRelease {
     }
 }
 
+
+# ------------------------------------------------------------ which project? (the menu asks)
+
+function DataDir {
+    if ($script:IsWin) { $base = $env:LOCALAPPDATA } else { $base = Join-Path $HOME '.config' }
+    $d = Join-Path $base 'gitship'
+    if (-not (Test-Path $d)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+    return $d
+}
+
+# The projects used before (newest first); folders that no longer exist are skipped.
+function LoadRecent {
+    $file = Join-Path (DataDir) 'projects.json'
+    if (-not (Test-Path $file)) { return @() }
+    try { $list = @((ReadText $file) | ConvertFrom-Json) } catch { return @() }
+    return @($list | Where-Object { $_ -and (Test-Path -LiteralPath ([string]$_) -PathType Container) } | ForEach-Object { [string]$_ })
+}
+
+function RememberProject($dir) {
+    try {
+        $full = [System.IO.Path]::GetFullPath($dir)
+        $list = @($full) + @(LoadRecent | Where-Object { $_ -ne $full })
+        $list = @($list | Select-Object -First 8)
+        $json = '[' + (($list | ForEach-Object { J $_ }) -join ', ') + ']'
+        WriteText (Join-Path (DataDir) 'projects.json') ($json + "`n")
+    } catch { }
+}
+
+function LooksLikeProject($dir) {
+    return ((Test-Path (Join-Path $dir '.git')) -or (Test-Path (Join-Path $dir '.gitship.json')))
+}
+
+function CleanPath($text) {
+    $t = ([string]$text).Trim().Trim('"').Trim("'").Trim()
+    if ($t -eq '~') { return $HOME }
+    if ($t.StartsWith('~/') -or $t.StartsWith('~\')) { $t = Join-Path $HOME $t.Substring(2) }
+    return [Environment]::ExpandEnvironmentVariables($t)
+}
+
+# If the folder is inside a bigger git project, offer that project's top folder instead.
+function ProjectTop($dir) {
+    if (-not (Have 'git')) { return $dir }
+    $prefix = & git -C $dir rev-parse --show-prefix 2>$null
+    if ($LASTEXITCODE -ne 0) { return $dir }
+    if (-not (($prefix | Out-String).Trim())) { return $dir }
+    $top = (& git -C $dir rev-parse --show-toplevel | Out-String).Trim()
+    if ($top -and (Ask ('That folder is inside the project at ' + $top + '. Use that project folder instead?'))) { return [System.IO.Path]::GetFullPath($top) }
+    return $dir
+}
+
+# Turns what the person typed into a project folder ('' when it cannot be used). $create: make a missing folder without asking.
+function UsePath($text, [bool]$create) {
+    $t = CleanPath $text
+    if (-not $t) { return '' }
+    try { $full = [System.IO.Path]::GetFullPath($t) } catch { Write-Host '  That does not look like a folder path.' -ForegroundColor Yellow; return '' }
+    if (Test-Path -LiteralPath $full -PathType Leaf) { Write-Host '  That is a file. I need the folder of your project.' -ForegroundColor Yellow; return '' }
+    if (-not (Test-Path -LiteralPath $full)) {
+        if (-not $create -and -not (Ask ('  The folder "' + $full + '" does not exist. Create it as a new, empty project?'))) { return '' }
+        New-Item -ItemType Directory -Path $full -Force | Out-Null
+        Write-Host '  Created. This is a brand-new project - choose 1 in the menu to put it on GitHub.' -ForegroundColor Green
+        return $full
+    }
+    return (ProjectTop $full)
+}
+
+function BrowseFolder {
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        $d = New-Object System.Windows.Forms.FolderBrowserDialog
+        $d.Description = 'Choose your project folder'
+        if ($d.ShowDialog() -eq 'OK') { return $d.SelectedPath }
+    } catch { Write-Host '  Could not open the folder window - paste the path instead.' -ForegroundColor Yellow }
+    return ''
+}
+
+# Asks which project to work on. Returns the folder, or '' to quit.
+function ChooseProject {
+    while ($true) {
+        $options = @()
+        $recent = @(LoadRecent)
+        $here = ''
+        try { $here = [System.IO.Path]::GetFullPath('.').TrimEnd('\', '/') } catch { $here = '' }
+        if ($here -and (LooksLikeProject $here) -and ($recent -notcontains $here) -and ($here -ine ([System.IO.Path]::GetFullPath($script:Here)).TrimEnd('\', '/'))) {
+            $options += @{ kind = 'project'; path = $here; note = '(this folder)' }
+        }
+        foreach ($r in $recent) { $options += @{ kind = 'project'; path = $r; note = '' } }
+        $projects = $options.Count
+        $options += @{ kind = 'type'; label = 'Another folder - I will type or paste its path' }
+        $options += @{ kind = 'new'; label = 'Start a brand-new project in a new folder' }
+        if ($script:IsWin) { $options += @{ kind = 'browse'; label = 'Browse for the folder in a window' } }
+
+        Write-Host ''
+        Write-Host 'Which project do you want to work on?' -ForegroundColor Cyan
+        for ($i = 0; $i -lt $options.Count; $i++) {
+            $o = $options[$i]
+            if ($o.kind -eq 'project') {
+                $line = ('  ' + ($i + 1) + '  ' + (Split-Path -Leaf $o.path) + '   ' + $o.path)
+                if ($o.note) { $line += '   ' + $o.note }
+                Write-Host $line
+            } else { Write-Host ('  ' + ($i + 1) + '  ' + $o.label) }
+        }
+        Write-Host '  0  Quit'
+        $default = ''
+        if ($projects -gt 0) { $default = '1' }
+        $prompt = 'Type a number, or paste the folder path'
+        if ($default) { $prompt += ' [1]' }
+        $answer = ReadLine $prompt
+        if ($script:Eof) { return '' }
+        if (-not $answer) { $answer = $default }
+        if (-not $answer) { continue }
+        if ($answer -eq '0' -or $answer -ieq 'q') { return '' }
+
+        $n = 0
+        if ([int]::TryParse($answer, [ref]$n)) {
+            if ($n -lt 1 -or $n -gt $options.Count) { Write-Host '  That number is not on the list.' -ForegroundColor Yellow; continue }
+            $o = $options[$n - 1]
+            switch ($o.kind) {
+                'project' { return (ProjectTop $o.path) }
+                'type' {
+                    $r = UsePath (ReadLine 'Paste the folder path (File Explorer: right-click the folder, Copy as path)') $false
+                    if ($script:Eof) { return '' }
+                    if ($r) { return $r }
+                }
+                'new' {
+                    $r = UsePath (ReadLine 'Paste the path of the NEW folder to create (for example C:\Projects\my-new-tool)') $true
+                    if ($script:Eof) { return '' }
+                    if ($r) { return $r }
+                }
+                'browse' {
+                    $r = UsePath (BrowseFolder) $false
+                    if ($r) { return $r }
+                }
+            }
+            continue
+        }
+        $r = UsePath $answer $false
+        if ($script:Eof) { return '' }
+        if ($r) { return $r }
+    }
+}
+
 # ------------------------------------------------------------ everyday work: look, save, sync, start, finish, undo
 
 # Every changed file as @{ word = 'new'|'changed'|'deleted'; path = '...' } (always wrap the call in @( ) ).
@@ -881,6 +1032,7 @@ function ShowState($st) {
     $kind = ''
     if ($st.type) { $kind = '  (' + (TypeName $st.type) + ')' }
     Write-Host ('  Project      : ' + (Split-Path -Leaf $script:Root) + $kind)
+    Write-Host ('  Folder       : ' + $script:Root)
     if (-not $st.repo) { Write-Host '  GitHub       : not set up yet'; return }
     if (-not $st.remote) { Write-Host '  GitHub       : not on GitHub yet' } else { Write-Host ('  GitHub       : ' + $st.remote) }
     if ($st.branch) {
@@ -1115,11 +1267,12 @@ function DoLearn {
 
 function DoMenu {
     NeedTools $false
-    if ($script:Root.TrimEnd('\', '/') -ieq ([System.IO.Path]::GetFullPath($script:Here)).TrimEnd('\', '/')) {
-        Write-Host 'gitship works on a project folder. Open a terminal in your project folder and type  gitship'
-        Write-Host 'or drag a project folder onto  "Drop a project folder here.cmd"'
-        return
+    if (-not $script:ExplicitPath) {
+        $picked = ChooseProject
+        if (-not $picked) { return }
+        SetRoot $picked
     }
+    RememberProject $script:Root
     while ($true) {
         $st = ProjectState
         $suggest = Suggest $st
@@ -1127,8 +1280,8 @@ function DoMenu {
         Write-Host ('=== gitship ' + $script:Version + ' ===') -ForegroundColor Cyan
         ShowState $st
         Write-Host ''
-        Write-Host '   1  Put this project on GitHub (first time)'
-        Write-Host '   2  Save my changes'
+        Write-Host '   1  Start a new GitHub repository for this project (first time)'
+        Write-Host '   2  Make an update - save my changes with a comment and send them to GitHub'
         Write-Host '   3  Start a new change on a separate copy'
         Write-Host '   4  Finish my change (add it to the main copy)'
         Write-Host '   5  Publish a new version'
@@ -1138,11 +1291,18 @@ function DoMenu {
         Write-Host '   9  Check my project for problems'
         Write-Host '  10  Is my computer ready?'
         Write-Host '  11  Explain the words (commit, branch ...)'
+        Write-Host '   P  Work on a different project'
         Write-Host '   0  Quit'
         Write-Host ('  Suggested right now: ' + $suggest) -ForegroundColor Green
         $choice = ReadLine 'What do you want to do? (type a number)'
         if ($script:Eof -or $choice -eq '0' -or $choice -ieq 'q') { return }
         if (-not $choice) { continue }
+        if ($choice -ieq 'p') {
+            $picked = ChooseProject
+            if ($picked) { SetRoot $picked; RememberProject $script:Root }
+            if ($script:Eof) { return }
+            continue
+        }
         $script:Kind = ''
         $script:Message = ''
         $script:Name = ''
@@ -1243,10 +1403,17 @@ function DoInstall {
     Step ('Installing gitship to ' + $dest)
     if ($dest -ne [System.IO.Path]::GetFullPath($script:Here)) {
         if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Path $dest -Force | Out-Null }
-        foreach ($f in @('gitship.ps1', 'gitship.cmd', 'Drop a project folder here.cmd', 'README.md', 'CHANGELOG.md')) {
+        foreach ($f in @('gitship.ps1', 'gitship.cmd', 'Start gitship.cmd', 'Drop a project folder here.cmd', 'README.md', 'CHANGELOG.md')) {
             if (Test-Path (Join-Path $script:Here $f)) { Copy-Item -LiteralPath (Join-Path $script:Here $f) -Destination $dest -Force }
         }
         Copy-Item -LiteralPath (Join-Path $script:Here 'templates') -Destination $dest -Recurse -Force
+    }
+    $desktop = $env:GITSHIP_DESKTOP
+    if (-not $desktop -and $script:IsWin) { $desktop = [Environment]::GetFolderPath('Desktop') }
+    if ($desktop -and (Test-Path $desktop)) {
+        $launcher = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"" + (Join-Path $dest 'gitship.ps1') + "`" menu`r`necho.`r`npause`r`n"
+        [System.IO.File]::WriteAllText((Join-Path $desktop 'gitship.cmd'), $launcher, (New-Object System.Text.ASCIIEncoding))
+        Good 'put a gitship shortcut on your Desktop - double-click it any time'
     }
     if ($script:IsWin) {
         try { Get-ChildItem -LiteralPath $dest -Recurse -File | Unblock-File } catch { }
@@ -1258,7 +1425,7 @@ function DoInstall {
             Good 'added to your PATH'
         } else { Good 'already on your PATH' }
         Write-Host ''
-        Write-Host 'Open a NEW terminal window, go to any project folder and type:  gitship doctor' -ForegroundColor Green
+        Write-Host 'Next: double-click the gitship icon on your Desktop (or open a NEW terminal and type  gitship doctor ).' -ForegroundColor Green
     } else {
         Write-Host ''
         Write-Host ('Run it with:  pwsh ' + (Join-Path $dest 'gitship.ps1') + ' doctor') -ForegroundColor Green
@@ -1269,7 +1436,7 @@ function DoInstall {
 function ShowHelp {
     Write-Host ('gitship ' + $script:Version + ' - an easy way to put any project on GitHub and keep it organised')
     Write-Host ''
-    Write-Host '  gitship                 open the menu (it asks what you want to do, in plain words)'
+    Write-Host '  gitship                 start here: it asks which project (a folder path or a recent one), then what you want to do'
     Write-Host ''
     Write-Host 'First time'
     Write-Host '  gitship install         put gitship on your PATH (once per computer)'

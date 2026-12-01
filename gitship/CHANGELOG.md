@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+It asks which project, then what to do - no need to open a terminal inside the project.
+- Starting `gitship` first asks **which project**: paste a folder path (quotes from "Copy as path" are fine), pick one of your last 8 projects (Enter picks the first), type another folder, or - on Windows - browse for it in a window.
+- A folder that does not exist can be created on the spot as a brand-new project; a new empty folder gets a README and everything else, so "start a new repository" works from nothing.
+- A folder inside a bigger project offers that project's top folder instead.
+- Menu choice **P** switches to a different project; the menu shows the project's folder.
+- Menu wording says what it does: "Start a new GitHub repository for this project", "Make an update - save my changes with a comment and send them to GitHub".
+- `install` puts a double-click **gitship** launcher on the Desktop; new `Start gitship.cmd`.
+- `init` adds a README.md when a project has none.
+- 129 automatic checks.
+
 ## 1.1.0
 Friendlier, and ready for everyday use.
 - Type `gitship` for a guided menu in plain words; it shows where the project stands, suggests the next step, and asks before changing anything.

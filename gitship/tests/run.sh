@@ -22,6 +22,7 @@ mk_node(){ newp node; printf '{\n  "name": "demo",\n  "version": "2.0.0",\n  "sc
 mk_py(){ newp py; printf '[project]\nname = "demo"\nversion = "0.3.0"\n' > $P/pyproject.toml; printf 'print("hi")\n' > $P/app.py; }
 mk_gas(){ newp gas; printf '{"scriptId":"abc123"}\n' > $P/.clasp.json; printf '{"timeZone":"Africa/Cairo","runtimeVersion":"V8"}\n' > $P/appsscript.json; printf "const VERSION = '1.0.0';\n\nfunction onOpen() {\n  SpreadsheetApp.getUi().createMenu('Demo').addToUi();\n}\n" > $P/Code.gs; }
 mk_ver(){ newp ver; printf '0.9.0\n' > $P/VERSION; printf '# demo\n' > $P/README.md; }
+gsc(){ local typed="$1"; shift; (cd "$T" && printf "$typed" | "$PW" -NoProfile -File "$GS/gitship.ps1" "$@"); }
 mk_tags(){ newp tags; printf '# demo\n' > $P/README.md; }
 
 echo "##### A. init looks at the project"
@@ -242,26 +243,54 @@ gs undo > $T/i21.out 2>&1; ok "undo with no choice does nothing" "[ \$? -ne 0 ] 
 
 echo "##### J. the menu and the plain-language guide"
 mk_go; gs setup -Yes >/dev/null 2>&1
-gsi '' > $T/j1.out 2>&1; rc=$?
-ok "menu opens, shows the project and a suggestion, and ends cleanly when input ends" "[ $rc -eq 0 ] && has '=== gitship' $T/j1.out && has 'Working on   : main (the main copy' $T/j1.out && has 'Suggested right now: 3' $T/j1.out"
-gsi '7\n\n0\n' > $T/j2.out 2>&1
+gsi '' -Path $P > $T/j1.out 2>&1; rc=$?
+ok "menu with a given project: shows it, suggests a step, ends cleanly when input ends" "[ $rc -eq 0 ] && has '=== gitship' $T/j1.out && has 'Working on   : main (the main copy' $T/j1.out && has 'Suggested right now: 3' $T/j1.out"
+gsi '7\n\n0\n' -Path $P > $T/j2.out 2>&1
 ok "menu: choosing 7 shows where things stand, 0 quits" "has 'Where things stand' $T/j2.out && has 'Your latest saves' $T/j2.out"
-gsi '99\n\n0\n' > $T/j3.out 2>&1; ok "menu: a wrong number is explained" "has 'not on the list' $T/j3.out"
+gsi '99\n\n0\n' -Path $P > $T/j3.out 2>&1; ok "menu: a wrong number is explained" "has 'not on the list' $T/j3.out"
 printf '\n// via menu\n' >> $P/main.go
-gsi '2\nfix: via the menu\n\n0\n' > $T/j4.out 2>&1
+gsi '2\nfix: via the menu\n\n0\n' -Path $P > $T/j4.out 2>&1
 ok "menu: save from the menu works and the menu suggested it" "[ \"\$(g log -1 --format=%s)\" = 'fix: via the menu' ]"
-printf '\n// again\n' >> $P/main.go; gsi '' > $T/j5.out 2>&1; ok "menu suggests saving when files changed" "has 'Not saved    : 1 file(s) changed' $T/j5.out && has 'Suggested right now: 2' $T/j5.out"; g checkout -q -- main.go
-mk_tags; gsi '' > $T/j6.out 2>&1; ok "menu in a project that is not set up suggests choice 1" "has 'not set up yet' $T/j6.out && has 'Suggested right now: 1' $T/j6.out"
-gsi '11\n\n0\n' > $T/j7.out 2>&1; ok "menu: the words explained" "has 'pull request' $T/j7.out && has 'A normal day' $T/j7.out"
+printf '\n// again\n' >> $P/main.go; gsi '' -Path $P > $T/j5.out 2>&1; ok "menu suggests saving when files changed" "has 'Not saved    : 1 file(s) changed' $T/j5.out && has 'Suggested right now: 2' $T/j5.out"; g checkout -q -- main.go
+mk_tags; gsi '' -Path $P > $T/j6.out 2>&1; ok "menu in a project that is not set up suggests choice 1" "has 'not set up yet' $T/j6.out && has 'Suggested right now: 1' $T/j6.out"
+gsi '11\n\n0\n' -Path $P > $T/j7.out 2>&1; ok "menu: the words explained" "has 'pull request' $T/j7.out && has 'A normal day' $T/j7.out"
 gs learn > $T/j8.out 2>&1; ok "gitship learn explains commit, branch, tag, release" "has 'a \"commit\"' $T/j8.out && has 'a \"branch\"' $T/j8.out && has 'tag ' $T/j8.out && has 'release ' $T/j8.out"
-(cd $T/inst && printf '' | "$PW" -NoProfile -File $T/inst/gitship.ps1 > $T/j9.out 2>&1); ok "the menu in gitship's own folder explains how to start" "has 'works on a project folder' $T/j9.out"
 
+ok "menu labels say what they do: new repository, update with a comment" "has 'Start a new GitHub repository for this project' $T/j1.out && has 'Make an update - save my changes with a comment' $T/j1.out && has 'Work on a different project' $T/j1.out"
 echo "   -- plain-language questions"
 mk_go; gsi 'y\nmy-fancy-name\n2\ny\n' setup > $T/j10.out 2>&1; rc=$?
 ok "setup asks the name and who may see it, then creates a private project" "[ $rc -eq 0 ] && has 'repo create my-fancy-name --private' $T/gh.log && has 'Who should be able to see this project' $T/j10.out"
 mk_go; gs setup -Yes >/dev/null 2>&1; gsi '2\ny\n' release > $T/j11.out 2>&1; rc=$?
 ok "release asks the kind in plain words (with the new version numbers) and publishes" "[ $rc -eq 0 ] && has 'A new feature:  1.2.3 -> 1.3.0' $T/j11.out && git -C $T/remote.git tag -l | grep -qx v1.3.0"
 gs release -Yes > $T/j12.out 2>&1; ok "release with -Yes and no kind never guesses" "[ \$? -ne 0 ] && has 'Say which kind' $T/j12.out"
+
+
+echo "##### K. the menu asks which project"
+mk_go; gs setup -Yes >/dev/null 2>&1; rm -rf $T/home/.config/gitship; mkdir -p $T/inst2
+gsc "$P\n7\n\n0\n" > $T/k1.out 2>&1; rc=$?
+ok "asks which project, takes a pasted path, then shows that project" "[ $rc -eq 0 ] && has 'Which project do you want to work on?' $T/k1.out && has \"Folder       : $P\" $T/k1.out && has 'Where things stand' $T/k1.out"
+ok "the project is remembered" "grep -q \"$P\" $T/home/.config/gitship/projects.json"
+gsc '1\n0\n' > $T/k2.out 2>&1
+ok "next time it is offered in the list and Enter/1 picks it" "has \"1  go   $P\" $T/k2.out && has \"Folder       : $P\" $T/k2.out"
+printf '"%s"\n0\n' "$P" > $T/in.txt; (cd $T && "$PW" -NoProfile -File "$GS/gitship.ps1" < $T/in.txt > $T/k3.out 2>&1)
+ok "a path in quotes (Windows 'Copy as path') works" "has \"Folder       : $P\" $T/k3.out"
+gsc '99\n0\n' > $T/k4.out 2>&1; ok "a wrong number is explained, the question is asked again" "has 'not on the list' $T/k4.out"
+gsc "$P/go.mod\n0\n" > $T/k5.out 2>&1; ok "a file instead of a folder is explained" "has 'That is a file' $T/k5.out"
+rm -rf $T/nope; gsc "$T/nope\nn\n0\n" > $T/k6.out 2>&1; ok "a missing folder: asks before creating, 'no' creates nothing" "has 'does not exist' $T/k6.out && [ ! -d $T/nope ]"
+rm -rf $T/brandnew; gsc "$T/brandnew\ny\n7\n\n0\n" > $T/k7.out 2>&1
+ok "a missing folder: 'yes' creates it as a brand-new project" "[ -d $T/brandnew ] && has 'brand-new project' $T/k7.out && has 'not set up yet' $T/k7.out && has 'Suggested right now: 1' $T/k7.out"
+rm -rf $T/home/.config/gitship $T/proj-new; : > $T/gh.log
+gsc "2\n$T/proj-new\n1\ny\n\n1\ny\n\n0\n" > $T/k8.out 2>&1
+ok "start a brand-new project end to end (new folder, README, repository on GitHub)" "[ -f $T/proj-new/README.md ] && has '# proj-new' $T/proj-new/README.md && has 'repo create proj-new --public' $T/gh.log && [ \"\$(git -C $T/proj-new log --format=%s)\" = 'Initial commit' ]"
+mk_py; gs setup -Yes >/dev/null 2>&1; P2=$P; mk_go; gs setup -Yes >/dev/null 2>&1; P1=$P
+gsc "$P1\np\n$P2\n7\n\n0\n" > $T/k9.out 2>&1
+ok "P switches to a different project" "has \"Folder       : $P1\" $T/k9.out && has \"Folder       : $P2\" $T/k9.out"
+mkdir -p $P1/sub; gsc "$P1/sub\ny\n7\n\n0\n" > $T/k10.out 2>&1
+ok "a folder inside a project offers the project's top folder" "has 'inside the project at' $T/k10.out && has \"Folder       : $P1\" $T/k10.out && ! has \"Folder       : $P1/sub\" $T/k10.out"
+gsc '' > $T/k11.out 2>&1; ok "the question ends cleanly when input ends" "[ \$? -eq 0 ] && has 'Which project' $T/k11.out"
+gsc '7\n\n0\n' -Path $P1 > $T/k12.out 2>&1; ok "-Path skips the question" "! has 'Which project' $T/k12.out && has \"Folder       : $P1\" $T/k12.out"
+rm -rf $T/desk $T/inst; mkdir -p $T/desk; (cd $T && GITSHIP_DESKTOP=$T/desk "$PW" -NoProfile -File "$GS/gitship.ps1" install -To $T/inst < /dev/null > $T/k13.out 2>&1)
+ok "install puts a double-click launcher on the Desktop that opens the menu" "[ -f $T/desk/gitship.cmd ] && has \"$T/inst/gitship.ps1\" $T/desk/gitship.cmd && has ' menu' $T/desk/gitship.cmd && [ -f \"$T/inst/Start gitship.cmd\" ]"
 
 echo; echo "RESULT: $pass passed, $fail failed"
 [ $fail -eq 0 ]
