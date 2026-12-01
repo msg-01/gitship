@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# End-to-end tests of gitship against a local bare repository and a fake `gh`.
+# Needs: bash, git, go, node+npm, python3, pwsh (PowerShell 7). Optional: actionlint (ACTIONLINT=/path/to/actionlint).
+# Usage: bash tests/run.sh        (works in /tmp/gitship-test; recreated every run)
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd); GS=$(cd "$HERE/.." && pwd); T=/tmp/gitship-test; PW=${PW:-pwsh}
+export GS_TEST_DIR=$T GOCACHE=$(go env GOCACHE) GOPATH=$(go env GOPATH)
+rm -rf $T; mkdir -p $T/bin $T/home; cp $HERE/bin/gh $T/bin/gh; chmod +x $T/bin/gh
+export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null PATH=$T/bin:$PATH
+pass=0; fail=0
+ok(){ if ( eval "$2" ); then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
+P=""; newp(){ P=$T/$1; rm -rf $P; mkdir -p $P; }
+gs(){ (cd "$P" && "$PW" -NoProfile -File "$GS/gitship.ps1" "$@"); }
+g(){ git -C "$P" "$@"; }
+cfg(){ python3 -c "import json,sys; d=json.load(open('$P/.gitship.json')); print(eval(sys.argv[1]))" "$1"; }
+has(){ grep -q -- "$1" "$2"; }
+lint(){ [ -z "${ACTIONLINT:-}" ] || "$ACTIONLINT" -color=false "$@"; }
+
+mk_go(){ newp go; printf 'module example.com/hello\n\ngo 1.22\n' > $P/go.mod; printf 'package main\n\nconst version = "1.2.3"\n\nfunc main() {}\n' > $P/main.go; printf 'package main\n\nimport "testing"\n\nfunc TestOK(t *testing.T) {}\n' > $P/main_test.go; }
+mk_node(){ newp node; printf '{\n  "name": "demo",\n  "version": "2.0.0",\n  "scripts": { "test": "node -e \\"process.exit(0)\\"" }\n}\n' > $P/package.json; printf '{\n  "name": "demo",\n  "version": "2.0.0",\n  "lockfileVersion": 3,\n  "packages": { "": { "name": "demo", "version": "2.0.0" } }\n}\n' > $P/package-lock.json; }
+mk_py(){ newp py; printf '[project]\nname = "demo"\nversion = "0.3.0"\n' > $P/pyproject.toml; printf 'print("hi")\n' > $P/app.py; }
+mk_gas(){ newp gas; printf '{"scriptId":"abc123"}\n' > $P/.clasp.json; printf '{"timeZone":"Africa/Cairo","runtimeVersion":"V8"}\n' > $P/appsscript.json; printf "const VERSION = '1.0.0';\n\nfunction onOpen() {\n  SpreadsheetApp.getUi().createMenu('Demo').addToUi();\n}\n" > $P/Code.gs; }
+mk_ver(){ newp ver; printf '0.9.0\n' > $P/VERSION; printf '# demo\n' > $P/README.md; }
+mk_tags(){ newp tags; printf '# demo\n' > $P/README.md; }
+
+echo "##### A. init looks at the project"
+mk_go; gs init -Yes > $T/a1.out 2>&1
+ok "go: type, version file and checks detected" "[ \"\$(cfg 'd[\"type\"]')\" = go ] && [ \"\$(cfg 'd[\"versionFiles\"][0][\"path\"]')\" = main.go ] && [ \"\$(cfg 'd[\"checks\"]')\" = \"['go-fmt', 'go vet ./...', 'go test ./...']\" ]"
+ok "go: required check name is the CI job name" "[ \"\$(cfg 'd[\"requiredChecks\"]')\" = \"['Checks']\" ]"
+ok "go: standard files created" "for f in .gitignore .gitattributes .github/workflows/ci.yml .github/workflows/release.yml .github/gitship-release.py .github/dependabot.yml .github/PULL_REQUEST_TEMPLATE.md SECURITY.md CHANGELOG.md; do [ -f $P/\$f ] || exit 1; done"
+ok "go: ci uses go, dependabot has gomod, no placeholder left" "has setup-go $P/.github/workflows/ci.yml && has gomod $P/.github/dependabot.yml && ! has '__BRANCH__' $P/.github/workflows/ci.yml && ! has '__TAG_GLOB__' $P/.github/workflows/release.yml"
+ok "go: branch name filled into the workflow" "has 'branches: \[main\]' $P/.github/workflows/ci.yml"
+ok ".gitignore keeps secrets out" "has '.env' $P/.gitignore && has '.clasprc.json' $P/.gitignore && has '*.pem' $P/.gitignore"
+echo '# my own ci' > $P/.github/workflows/ci.yml; gs init -Yes > $T/a2.out 2>&1
+ok "second init changes nothing and keeps edited files" "[ \"\$(cat $P/.github/workflows/ci.yml)\" = '# my own ci' ] && has 'nothing to add' $T/a2.out"
+mk_node; gs init -Yes > $T/a3.out 2>&1
+ok "node: both package files hold the version; checks from scripts" "[ \"\$(cfg '[v[\"path\"] for v in d[\"versionFiles\"]]')\" = \"['package.json', 'package-lock.json']\" ] && [ \"\$(cfg 'd[\"checks\"]')\" = \"['npm test']\" ] && has setup-node $P/.github/workflows/ci.yml && has 'package-ecosystem: npm' $P/.github/dependabot.yml"
+mk_py; gs init -Yes > $T/a4.out 2>&1
+ok "python: version in pyproject, no tests so no checks, pip in dependabot" "[ \"\$(cfg 'd[\"type\"]')\" = python ] && [ \"\$(cfg 'd[\"versionFiles\"][0][\"path\"]')\" = pyproject.toml ] && [ \"\$(cfg 'd[\"checks\"]')\" = '[]' ] && has 'package-ecosystem: pip' $P/.github/dependabot.yml"
+mk_gas; gs init -Yes > $T/a5.out 2>&1
+ok "apps script: VERSION constant found, syntax-check workflow" "[ \"\$(cfg 'd[\"type\"]')\" = appsscript ] && [ \"\$(cfg 'd[\"versionFiles\"][0][\"path\"]')\" = Code.gs ] && has 'node --check' $P/.github/workflows/ci.yml"
+mk_ver; gs init -Yes > $T/a6.out 2>&1
+ok "VERSION file project is understood" "[ \"\$(cfg 'd[\"versionFiles\"][0][\"path\"]')\" = VERSION ] && [ \"\$(cfg 'd[\"type\"]')\" = generic ]"
+mk_tags; gs init -Yes > $T/a7.out 2>&1
+ok "no version file: tags only" "[ \"\$(cfg 'd[\"versionFiles\"]')\" = '[]' ]"
+printf '*.log\n' > $T/pre.gitignore; newp pre; cp $T/pre.gitignore $P/.gitignore; mkdir -p $P/.github/workflows; printf 'name: Mine\non: push\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n' > $P/.github/workflows/mine.yml; gs init -Yes > $T/a8.out 2>&1
+ok "existing .gitignore is extended, not replaced" "has '*.log' $P/.gitignore && has '.clasprc.json' $P/.gitignore"
+ok "own workflows are kept, no CI added, required checks stay empty" "[ ! -f $P/.github/workflows/ci.yml ] && [ \"\$(cfg 'd[\"requiredChecks\"]')\" = '[]' ] && has 'own workflows were kept' $T/a8.out"
+
+echo "##### B. generated workflows are valid"
+for t in go node py gas ver; do case $t in go) mk_go;; node) mk_node;; py) mk_py;; gas) mk_gas;; ver) mk_ver;; esac; gs init -Yes >/dev/null 2>&1; ok "actionlint: $t ci.yml + release.yml" "lint $P/.github/workflows/ci.yml $P/.github/workflows/release.yml"; done
+mk_go; gs init -Yes >/dev/null 2>&1
+ok "release.yml tag filter follows tagPrefix" "has \"tags: \['v\*'\]\" $P/.github/workflows/release.yml"
+python3 -c "import ast;ast.parse(open('$GS/templates/gitship-release.py').read())"; ok "release script is valid Python" "[ \$? -eq 0 ]"
+mk_gas
+ok "apps script CI: good project passes json + syntax + conflict-marker checks" "cd $P && python3 -m json.tool appsscript.json >/dev/null && cp Code.gs $T/check.js && node --check $T/check.js && ! grep -rIn --exclude-dir=.git -E '^(<<<<<<<|>>>>>>>) ' ."
+printf 'function broken( {\n' > $P/Bad.gs
+ok "apps script CI: a syntax error is caught" "cp $P/Bad.gs $T/check.js && ! node --check $T/check.js 2>/dev/null"
+
+echo "##### C. setup"
+mk_go; gs setup -Yes > $T/c1.out 2>&1; rc=$?
+ok "setup finishes" "[ $rc -eq 0 ]"
+ok "one first commit" "[ \"\$(g log --format=%s)\" = 'Initial commit' ]"
+ok "branch is main and reached GitHub" "[ \"\$(g branch --show-current)\" = main ] && git -C $T/remote.git rev-parse main >/dev/null 2>&1"
+ok "commit identity from the GitHub account (private e-mail)" "[ \"\$(g config user.name)\" = 'Test User' ] && [ \"\$(g config user.email)\" = '12345+tester@users.noreply.github.com' ]"
+ok "repo named after the folder, public" "has 'repo create go --public' $T/gh.log"
+ok "protection waits for the generated CI job" "has '\"contexts\":\[\"Checks\"\]' $T/gh.log && has '\"allow_force_pushes\":false' $T/gh.log && has required_approving_review_count $T/gh.log"
+ok "security features switched on" "has vulnerability-alerts $T/gh.log && has automated-security-fixes $T/gh.log && has private-vulnerability-reporting $T/gh.log && has secret_scanning_push_protection $T/gh.log"
+ok "all generated files are in the first commit" "g ls-files | grep -qx .github/workflows/ci.yml && g ls-files | grep -qx .gitship.json && g ls-files | grep -qx SECURITY.md"
+gs setup -Yes > $T/c2.out 2>&1; rc=$?
+ok "second setup run is harmless and creates nothing again" "[ $rc -eq 0 ] && [ \$(grep -c 'repo create' $T/gh.log) -eq 1 ]"
+mk_go; gs setup -Yes -Private -Name my-tool > $T/c3.out 2>&1
+ok "-Private and -Name are used" "has 'repo create my-tool --private' $T/gh.log"
+newp empty; (cd $P && "$PW" -NoProfile -File "$GS/gitship.ps1" setup -Yes -Path "$T/go" >/dev/null 2>&1); ok "-Path works from another folder" "[ \$? -eq 0 ]"
+
+echo "##### D. releases"
+mk_go; gs setup -Yes >/dev/null 2>&1
+gs release current -Yes > $T/d0.out 2>&1; rc=$?
+ok "first release without a changelog section is refused" "[ $rc -ne 0 ] && has 'has no \"## 1.2.3\" section' $T/d0.out"
+printf '# Changelog\n\n## 1.2.3\n- first public version\n' > $P/CHANGELOG.md; g commit -qam "docs: changelog"; g push -q origin main
+gs release current -Yes > $T/d1.out 2>&1; rc=$?
+ok "release current publishes the version already in the code" "[ $rc -eq 0 ] && [ \"\$(g cat-file -t v1.2.3)\" = tag ] && git -C $T/remote.git tag -l | grep -qx v1.2.3"
+printf '\n// tidy\n' >> $P/main.go; g commit -qam "fix: tidy comment"
+gs release patch -DryRun > $T/d2.out 2>&1
+ok "dry run: right version, nothing changed" "has '1.2.4' $T/d2.out && has 'main.go' $T/d2.out && [ -z \"\$(g tag -l v1.2.4)\" ] && [ -z \"\$(g status --porcelain)\" ]"
+gs release patch -Yes > $T/d3.out 2>&1; rc=$?
+ok "patch release: code, changelog, commit, tag, push" "[ $rc -eq 0 ] && has 'const version = \"1.2.4\"' $P/main.go && sed -n 1,6p $P/CHANGELOG.md | grep -q '## 1.2.4' && sed -n 1,6p $P/CHANGELOG.md | grep -q -- '- fix: tidy comment' && [ \"\$(g log -1 --format=%s)\" = 'chore: release v1.2.4' ] && git -C $T/remote.git tag -l | grep -qx v1.2.4 && [ \"\$(git -C $T/remote.git rev-parse main)\" = \"\$(g rev-parse HEAD)\" ]"
+ok "the release commit is gofmt-clean" "[ -z \"\$(cd $P && gofmt -l .)\" ]"
+gs release minor -DryRun > $T/d4.out 2>&1; gs release major -DryRun > $T/d5.out 2>&1
+ok "minor -> 1.3.0, major -> 2.0.0" "has 'this release : 1.3.0' $T/d4.out && has 'this release : 2.0.0' $T/d5.out"
+echo x >> $P/README.md; gs release patch -Yes > $T/d6.out 2>&1; rc=$?
+ok "refuses uncommitted changes" "[ $rc -ne 0 ] && has 'not committed' $T/d6.out"; g checkout -q -- . 2>/dev/null; rm -f $P/README.md; g checkout -q -- . 2>/dev/null
+g checkout -q -b feature; gs release patch -Yes > $T/d7.out 2>&1; rc=$?
+ok "refuses to release from another branch" "[ $rc -ne 0 ] && has 'Releases are made from main' $T/d7.out"; g checkout -q main
+rm -rf $T/other; git clone -q $T/remote.git $T/other; git -C $T/other -c user.name=o -c user.email=o@o commit -q --allow-empty -m "docs: elsewhere"; git -C $T/other push -q origin main
+gs release patch -Yes > $T/d8.out 2>&1; rc=$?
+ok "refuses when GitHub is ahead" "[ $rc -ne 0 ] && has 'newer commit' $T/d8.out"; g pull -q --rebase
+printf 'package main\n\nimport "testing"\n\nfunc TestZZBroken(t *testing.T) {\n\tt.Fatal("broken on purpose")\n}\n' > $P/zz_test.go; g add -A; g commit -qm "test: broken"
+before=$(grep -c . $P/main.go); gs release patch -Yes > $T/d9.out 2>&1; rc=$?
+ok "failing project checks stop the release, nothing changed" "[ $rc -ne 0 ] && has 'The check failed' $T/d9.out && has 'const version = \"1.2.4\"' $P/main.go && [ -z \"\$(g tag -l v1.2.5)\" ] && [ -z \"\$(g status --porcelain)\" ]"
+gs check > $T/d10.out 2>&1; ok "gitship check fails on the same broken test" "[ \$? -ne 0 ]"
+g reset -q --hard HEAD~1; gs check > $T/d11.out 2>&1; ok "gitship check passes on good code" "[ \$? -eq 0 ] && has 'All checks passed' $T/d11.out"
+printf '# Changelog\n\n## 1.2.5\n- hand written\n\n' > $T/cl.txt; cat $P/CHANGELOG.md >> $T/cl.txt; sed -i '0,/^# Changelog$/{//d}' $T/cl.txt 2>/dev/null; cp $T/cl.txt $P/CHANGELOG.md; g commit -qam "docs: hand-written changelog"
+gs release patch -Yes > $T/d12.out 2>&1; rc=$?
+ok "a hand-written changelog section is kept" "[ $rc -eq 0 ] && [ \$(grep -c '^## 1.2.5' $P/CHANGELOG.md) -eq 1 ] && has 'hand written' $P/CHANGELOG.md"
+g tag -a v5.0.0 -m x HEAD~1; gs release patch -Yes > $T/d13.out 2>&1; rc=$?
+ok "a version that is not newer than an existing tag is refused" "[ $rc -ne 0 ] && has 'not newer than the latest tag' $T/d13.out"
+g tag -d v5.0.0 >/dev/null
+
+echo "##### E. other project types"
+mk_node; gs setup -Yes >/dev/null 2>&1; gs release patch -Yes > $T/e1.out 2>&1; rc=$?
+ok "node: package.json and package-lock.json both get 2.0.1, still valid JSON" "[ $rc -eq 0 ] && python3 -c \"import json;a=json.load(open('$P/package.json'));b=json.load(open('$P/package-lock.json'));assert a['version']=='2.0.1' and b['version']=='2.0.1' and b['packages']['']['version']=='2.0.0'\" && git -C $T/remote.git tag -l | grep -qx v2.0.1"
+printf '{"name":"demo","version":"1.0.0","lockfileVersion":3}\n' > $P/package-lock.json; g commit -qam "chore: stale lock"; gs release patch -Yes > $T/e2.out 2>&1; rc=$?
+ok "node: files that disagree stop the release" "[ $rc -ne 0 ] && has 'version files disagree' $T/e2.out"
+mk_py; gs setup -Yes >/dev/null 2>&1; gs release minor -Yes > $T/e3.out 2>&1; rc=$?
+ok "python: pyproject version 0.3.0 -> 0.4.0" "[ $rc -eq 0 ] && has 'version = \"0.4.0\"' $P/pyproject.toml && git -C $T/remote.git tag -l | grep -qx v0.4.0"
+mk_gas; gs init -Yes >/dev/null 2>&1; python3 - "$P" <<'PY'
+import json,sys
+p=sys.argv[1]+'/.gitship.json'; d=json.load(open(p)); d['afterRelease']='echo {tag} {version} > /tmp/gitship-test/hook.out'; json.dump(d,open(p,'w'),indent=2)
+PY
+gs setup -Yes >/dev/null 2>&1; gs release patch -Yes > $T/e4.out 2>&1; rc=$?
+ok "apps script: VERSION constant updated, quotes kept" "[ $rc -eq 0 ] && has \"const VERSION = '1.0.1';\" $P/Code.gs && git -C $T/remote.git tag -l | grep -qx v1.0.1"
+ok "afterRelease command ran with {tag} and {version}" "[ \"\$(cat $T/hook.out)\" = 'v1.0.1 1.0.1' ]"
+mk_ver; gs setup -Yes >/dev/null 2>&1; gs release patch -Yes > $T/e5.out 2>&1; rc=$?
+ok "VERSION file: 0.9.0 -> 0.9.1 and newline kept" "[ $rc -eq 0 ] && [ \"\$(cat $P/VERSION)\" = 0.9.1 ] && [ \"\$(tail -c1 $P/VERSION | xxd -p)\" = 0a ]"
+mk_tags; gs setup -Yes >/dev/null 2>&1; gs release current -Yes > $T/e6.out 2>&1; rc=$?
+ok "tags-only: 'current' explains there is no current version" "[ $rc -ne 0 ] && has 'no \"current\" version' $T/e6.out"
+gs release minor -Yes > $T/e7.out 2>&1; rc=$?; gs release patch -Yes > $T/e8.out 2>&1; rc2=$?
+ok "tags-only: minor starts at 0.1.0, patch goes to 0.1.1" "[ $rc -eq 0 ] && [ $rc2 -eq 0 ] && git -C $T/remote.git tag -l | grep -qx v0.1.0 && git -C $T/remote.git tag -l | grep -qx v0.1.1 && has '## 0.1.1' $P/CHANGELOG.md"
+
+echo "##### F. safety guards"
+: > $T/gh.log
+mk_gas; printf "const KEY = 'AIza%s';\n" "$(printf 'a%.0s' $(seq 1 35))" >> $P/Code.gs; gs setup -Yes > $T/f1.out 2>&1; rc=$?
+ok "setup refuses a Google API key in the code" "[ $rc -ne 0 ] && has 'Code.gs:' $T/f1.out && has 'Google API key' $T/f1.out"
+ok "...the secret itself is never printed" "! has 'AIzaaaaaaaa' $T/f1.out"
+ok "...and nothing was committed or created" "! g rev-parse HEAD >/dev/null 2>&1 && ! has 'repo create' $T/gh.log"
+mk_go; printf -- '-----BEGIN RSA PRIVATE KEY-----\nabc\n' > $P/notes.txt; gs setup -Yes > $T/f2.out 2>&1; rc=$?
+ok "setup refuses a private key block" "[ $rc -ne 0 ] && has 'notes.txt:1' $T/f2.out && has 'a private key' $T/f2.out"
+gs init -Yes >/dev/null 2>&1; python3 - "$P" <<'PY'
+import json,sys
+p=sys.argv[1]+'/.gitship.json'; d=json.load(open(p)); d['allow']=['notes.txt']; json.dump(d,open(p,'w'),indent=2)
+PY
+gs setup -Yes > $T/f3.out 2>&1; ok "a file listed under allow passes" "[ \$? -eq 0 ]"
+mk_go; printf 'TOKEN=abc\n' > $P/.env; printf 'x' > $P/credentials.json; gs setup -Yes > $T/f4.out 2>&1
+ok ".env and credentials.json are ignored by the generated .gitignore, never committed" "! g ls-files | grep -q -e '^.env$' -e credentials.json"
+mk_go; printf 'x' > $P/dummy.zip; gs setup -Yes > $T/f5.out 2>&1; rc=$?
+ok "a zip in the folder is refused" "[ $rc -ne 0 ] && has dummy.zip $T/f5.out && ! g rev-parse HEAD >/dev/null 2>&1"
+mk_go; printf 'x' > $P/.env.example; printf 'https://user:hunter22@example.com/x\n' > $P/links.txt; gs setup -Yes > $T/f6.out 2>&1; rc=$?
+ok "a password inside a web address is caught" "[ $rc -ne 0 ] && has 'links.txt:1' $T/f6.out"
+mk_go; printf '\xff\xfe binary\x00\n' > $P/blob.dat; gs setup -Yes > $T/f7.out 2>&1; ok "odd binary files do not break the scan" "[ \$? -eq 0 ]"
+
+echo "##### G. the release script that runs on GitHub"
+mk_go; gs setup -Yes >/dev/null 2>&1
+printf '# Changelog\n\n## 1.2.4\n- from the changelog\n\n## 1.2.3\n- older\n' > $P/CHANGELOG.md; sed -i 's/1\.2\.3/1.2.4/' $P/main.go; g commit -qam "chore: prepare 1.2.4"; g push -q origin main
+rel(){ (cd $P && GITHUB_REF_NAME=$1 GITHUB_SHA=$(g rev-parse HEAD) GITHUB_REPOSITORY=tester/hello python3 .github/gitship-release.py); }
+: > $T/gh.log; rel v1.2.4 > $T/g1.out 2>&1; rc=$?
+ok "good tag: publishes with notes from the changelog" "[ $rc -eq 0 ] && has 'release create v1.2.4' $T/gh.log && has '--notes-file notes.md' $T/gh.log && has '--verify-tag' $T/gh.log && has 'from the changelog' $P/notes.md && ! has 'older' $P/notes.md"
+: > $T/gh.log; rel v9.9.9 > $T/g2.out 2>&1; rc=$?
+ok "tag that does not match the version files is refused" "[ $rc -ne 0 ] && has 'main.go says 1.2.4 but the tag is v9.9.9' $T/g2.out && ! has 'release create' $T/gh.log"
+printf '\n// local only\n' >> $P/main.go; g commit -qam "wip: not pushed"; : > $T/gh.log; rel v1.2.4 > $T/g3.out 2>&1; rc=$?
+ok "a tagged commit that is not on main is refused" "[ $rc -ne 0 ] && has 'is not on main' $T/g3.out && ! has 'release create' $T/gh.log"
+g reset -q --hard origin/main
+python3 - "$P" <<'PY'
+import json,sys
+p=sys.argv[1]+'/.gitship.json'; d=json.load(open(p)); d['build']={'command':'mkdir -p dist && echo hi > dist/app-{version}.txt','artifacts':['dist/*']}; json.dump(d,open(p,'w'),indent=2)
+PY
+g commit -qam "chore: build config"; g push -q origin main; : > $T/gh.log; rel v1.2.4 > $T/g4.out 2>&1; rc=$?
+ok "build command and artifacts are attached" "[ $rc -eq 0 ] && has 'dist/app-1.2.4.txt' $T/gh.log"
+python3 - "$P" <<'PY'
+import json,sys
+p=sys.argv[1]+'/.gitship.json'; d=json.load(open(p)); d['build']['artifacts']=['nothing/*']; json.dump(d,open(p,'w'),indent=2)
+PY
+: > $T/gh.log; rel v1.2.4 > $T/g5.out 2>&1; rc=$?
+ok "a build that produces no files stops the release" "[ $rc -ne 0 ] && has 'produced no files' $T/g5.out && ! has 'release create' $T/gh.log"
+
+echo "##### H. doctor, status, install, help"
+mk_go; gs setup -Yes >/dev/null 2>&1
+gs doctor > $T/h1.out 2>&1; ok "doctor reports the project and GitHub connection" "[ \$? -eq 0 ] && has 'signed in to GitHub as tester' $T/h1.out && has '.gitship.json found' $T/h1.out && has 'connected to' $T/h1.out"
+gs status > $T/h2.out 2>&1; ok "status shows branch, tags and GitHub runs" "[ \$? -eq 0 ] && has 'Latest tags' $T/h2.out && has 'GitHub: releases' $T/h2.out"
+gs > $T/h3.out 2>&1; ok "help lists the commands" "has 'gitship release' $T/h3.out && has 'gitship setup' $T/h3.out"
+gs release > $T/h4.out 2>&1; ok "release without a kind explains the choices" "[ \$? -ne 0 ] && has 'current | patch | minor | major' $T/h4.out"
+newp bare; gs release patch > $T/h5.out 2>&1; ok "release before init points to gitship init" "[ \$? -ne 0 ] && has 'gitship init' $T/h5.out"
+cd $T; "$PW" -NoProfile -File "$GS/gitship.ps1" install -To $T/inst > $T/h6.out 2>&1
+ok "install copies the tool and its templates" "[ -f $T/inst/gitship.ps1 ] && [ -f $T/inst/gitship.cmd ] && [ -f $T/inst/templates/ci-go.yml ] && [ -f $T/inst/templates/gitship-release.py ]"
+mk_node; (cd $P && "$PW" -NoProfile -File $T/inst/gitship.ps1 init -Yes >/dev/null 2>&1); ok "the installed copy works (finds its templates)" "[ -f $P/.github/workflows/ci.yml ] && has setup-node $P/.github/workflows/ci.yml"
+ok "PowerShell parses the script without errors" "\"$PW\" -NoProfile -Command '\$e=\$null;\$t=\$null;[void][System.Management.Automation.Language.Parser]::ParseFile(\"$GS/gitship.ps1\",[ref]\$t,[ref]\$e);exit \$e.Count'"
+
+echo; echo "RESULT: $pass passed, $fail failed"
+[ $fail -eq 0 ]

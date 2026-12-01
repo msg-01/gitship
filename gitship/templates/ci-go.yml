@@ -1,0 +1,31 @@
+# Created by gitship. Runs on every push to __BRANCH__ and on every pull request.
+name: CI
+
+on:
+  push:
+    branches: [__BRANCH__]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Code is formatted (gofmt)
+        run: |
+          bad="$(gofmt -l .)"
+          if [ -n "$bad" ]; then echo "These files need gofmt -w:"; echo "$bad"; exit 1; fi
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...

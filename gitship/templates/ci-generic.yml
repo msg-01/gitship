@@ -1,0 +1,30 @@
+# Created by gitship. Runs on every push to __BRANCH__ and on every pull request.
+# A project type gitship does not know: it still checks the basics. Add your own build/test steps below.
+name: CI
+
+on:
+  push:
+    branches: [__BRANCH__]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No leftover merge-conflict markers
+        run: |
+          if grep -rIn --exclude-dir=.git --exclude-dir=node_modules -E '^(<<<<<<<|>>>>>>>) ' .; then exit 1; fi
+      - name: No huge files (over 10 MB)
+        run: |
+          big="$(find . -type f -size +10M -not -path './.git/*' -not -path './node_modules/*')"
+          if [ -n "$big" ]; then echo "Files over 10 MB do not belong in git:"; echo "$big"; exit 1; fi

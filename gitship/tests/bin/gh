@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Stand-in for the GitHub CLI: records every call and plays the parts gitship needs.
+T=${GS_TEST_DIR:-/tmp/gitship-test}
+LOG=$T/gh.log
+args="$*"
+echo "gh $args" >> "$LOG"
+if [[ " $args " == *" --input - "* ]]; then echo "  stdin: $(cat)" >> "$LOG"; fi
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "api user")
+    case "$*" in *".login"*) echo tester ;; *".id"*) echo 12345 ;; *".name"*) echo "Test User" ;; esac; exit 0 ;;
+  "repo create")
+    src=""; prev=""; for a in "$@"; do [ "$prev" = "--source" ] && src="$a"; prev="$a"; done
+    rm -rf "$T/remote.git"; git init -q --bare -b main "$T/remote.git"
+    git -C "$src" remote add origin "$T/remote.git" && git -C "$src" push -u origin HEAD -q 2>&1; exit 0 ;;
+  "repo view")
+    case "$*" in *nameWithOwner*) echo tester/project ;; *url*) echo https://github.com/tester/project ;; esac; exit 0 ;;
+  "run list"|"release list") echo "(fake list)"; exit 0 ;;
+  "release create") exit 0 ;;
+esac
+exit 0
