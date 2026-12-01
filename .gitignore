@@ -1,0 +1,17 @@
+# Zips and builds belong in Releases, never in the repository
+*.zip
+*.exe
+*.msi
+# Secrets
+.env
+.env.*
+!.env.example
+.clasprc.json
+*.pem
+*.key
+credentials.json
+# System and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

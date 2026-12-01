@@ -1,0 +1,4 @@
+# Keep every file exactly as it was written: no line-ending conversion.
+* -text
+*.sh text eol=lf
+gitship/tests/bin/gh text eol=lf
