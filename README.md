@@ -1,4 +1,4 @@
-# gitship
+# GitShip
 
 **Put your project on GitHub without learning git.**
 
