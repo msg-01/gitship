@@ -86,9 +86,69 @@ function Ask($question) {
     return ($answer -match '^(y|yes)$')
 }
 
+# ------------------------------------------------------------ project types
+# Everything gitship knows about a kind of project is in this one table: how to recognise it, its name,
+# what it adds to .gitignore, its Dependabot ecosystem and its CI file (templates\<ci>).
+# Order matters: the first entry that recognises the folder wins. A folder no entry recognises is "general".
+# To add a kind of project: add one entry here and one templates\ci-<id>.yml file.
+function RootHas($name) { return (Test-Path (Join-Path $script:Root $name)) }
+
+$script:Types = @(
+    @{
+        id = 'go'; name = 'Go'; ci = 'ci-go.yml'; dependabot = 'gomod'
+        ignore = { @('# go', '/dist/', '*.exe', '*.test', '/' + (Split-Path -Leaf $script:Root)) }
+        detect = { RootHas 'go.mod' }
+        fill = { param($cfg)
+            $pat = '(?m)^\s*(?:const|var)\s+version\s*=\s*"(\d+\.\d+\.\d+)"'
+            $m = FirstVersionMatch $pat { param($f) $f -like '*.go' -and $f -notlike '*_test.go' }
+            if ($m) { $cfg.versionFiles += $m }
+            $cfg.checks = @('go-fmt', 'go vet ./...', 'go test ./...')
+        }
+    },
+    @{
+        id = 'node'; name = 'Node.js'; ci = 'ci-node.yml'; dependabot = 'npm'
+        ignore = { @('# node', 'node_modules/', '*.log') }
+        detect = { RootHas 'package.json' }
+        fill = { param($cfg)
+            $pj = (ReadText (Join-Path $script:Root 'package.json')) | ConvertFrom-Json
+            $cfg.versionFiles += @{ path = 'package.json'; pattern = '"version"\s*:\s*"(\d+\.\d+\.\d+)"' }
+            if (RootHas 'package-lock.json') { $cfg.versionFiles += @{ path = 'package-lock.json'; pattern = '"version"\s*:\s*"(\d+\.\d+\.\d+)"' } }
+            if ($pj.PSObject.Properties.Name -contains 'scripts' -and $pj.scripts) {
+                $s = $pj.scripts
+                if ($s.PSObject.Properties.Name -contains 'lint') { $cfg.checks += 'npm run lint' }
+                if ($s.PSObject.Properties.Name -contains 'test' -and ([string]$s.test) -notmatch 'no test specified') { $cfg.checks += 'npm test' }
+                if ($s.PSObject.Properties.Name -contains 'build') { $cfg.checks += 'npm run build' }
+            }
+        }
+    },
+    @{
+        id = 'python'; name = 'Python'; ci = 'ci-python.yml'; dependabot = 'pip'
+        ignore = { @('# python', '__pycache__/', '*.pyc', '.venv/', 'venv/') }
+        detect = { (RootHas 'pyproject.toml') -or (RootHas 'setup.py') -or (RootHas 'requirements.txt') }
+        fill = { param($cfg)
+            if (RootHas 'pyproject.toml') {
+                $pat = '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"'
+                if ([regex]::Match((ReadText (Join-Path $script:Root 'pyproject.toml')), $pat).Success) { $cfg.versionFiles += @{ path = 'pyproject.toml'; pattern = $pat } }
+            }
+            $tests = @(ListFiles $script:Root 4 | Where-Object { (Split-Path -Leaf $_) -match '^(test_.*|.*_test)\.py$' })
+            if ($tests.Count -gt 0) { $cfg.checks = @('python -m pytest') }
+        }
+    },
+    @{
+        id = 'appsscript'; name = 'Google Apps Script'; ci = 'ci-appsscript.yml'; dependabot = $null
+        ignore = { @('# apps script', 'node_modules/') }
+        detect = { (RootHas '.clasp.json') -or (@(ListFiles $script:Root 3 | Where-Object { $_ -like '*.gs' }).Count -gt 0) }
+        fill = { param($cfg)
+            $pat = '(?m)^\s*(?:const|var|let)\s+VERSION\s*=\s*[''"](\d+\.\d+\.\d+)[''"]'
+            $m = FirstVersionMatch $pat { param($f) $f -like '*.gs' -or $f -like '*.js' }
+            if ($m) { $cfg.versionFiles += $m }
+        }
+    }
+)
+
 function TypeName($type) {
-    $names = @{ go = 'Go'; node = 'Node.js'; python = 'Python'; appsscript = 'Google Apps Script'; generic = 'general' }
-    if ($names.ContainsKey($type)) { return $names[$type] }
+    foreach ($t in $script:Types) { if ($t.id -eq $type) { return $t.name } }
+    if ($type -eq 'generic') { return 'general' }
     return $type
 }
 
@@ -255,44 +315,11 @@ function FirstVersionMatch($pattern, $filter) {
 
 function DetectProject {
     $cfg = @{ type = 'generic'; branch = 'main'; tagPrefix = 'v'; changelog = $true; description = ''; versionFiles = @(); checks = @(); requiredChecks = @(); build = $null; afterRelease = ''; allow = @() }
-    $has = { param($n) Test-Path (Join-Path $script:Root $n) }
-
-    if (& $has 'go.mod') {
-        $cfg.type = 'go'
-        $pat = '(?m)^\s*(?:const|var)\s+version\s*=\s*"(\d+\.\d+\.\d+)"'
-        $m = FirstVersionMatch $pat { param($f) $f -like '*.go' -and $f -notlike '*_test.go' }
-        if ($m) { $cfg.versionFiles += $m }
-        $cfg.checks = @('go-fmt', 'go vet ./...', 'go test ./...')
-    }
-    elseif (& $has 'package.json') {
-        $cfg.type = 'node'
-        $pj = (ReadText (Join-Path $script:Root 'package.json')) | ConvertFrom-Json
-        $cfg.versionFiles += @{ path = 'package.json'; pattern = '"version"\s*:\s*"(\d+\.\d+\.\d+)"' }
-        if (& $has 'package-lock.json') { $cfg.versionFiles += @{ path = 'package-lock.json'; pattern = '"version"\s*:\s*"(\d+\.\d+\.\d+)"' } }
-        if ($pj.PSObject.Properties.Name -contains 'scripts' -and $pj.scripts) {
-            $s = $pj.scripts
-            if ($s.PSObject.Properties.Name -contains 'lint') { $cfg.checks += 'npm run lint' }
-            if ($s.PSObject.Properties.Name -contains 'test' -and ([string]$s.test) -notmatch 'no test specified') { $cfg.checks += 'npm test' }
-            if ($s.PSObject.Properties.Name -contains 'build') { $cfg.checks += 'npm run build' }
-        }
-    }
-    elseif ((& $has 'pyproject.toml') -or (& $has 'setup.py') -or (& $has 'requirements.txt')) {
-        $cfg.type = 'python'
-        if (& $has 'pyproject.toml') {
-            $pat = '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"'
-            if ([regex]::Match((ReadText (Join-Path $script:Root 'pyproject.toml')), $pat).Success) { $cfg.versionFiles += @{ path = 'pyproject.toml'; pattern = $pat } }
-        }
-        $tests = @(ListFiles $script:Root 4 | Where-Object { (Split-Path -Leaf $_) -match '^(test_.*|.*_test)\.py$' })
-        if ($tests.Count -gt 0) { $cfg.checks = @('python -m pytest') }
-    }
-    elseif ((& $has '.clasp.json') -or (@(ListFiles $script:Root 3 | Where-Object { $_ -like '*.gs' }).Count -gt 0)) {
-        $cfg.type = 'appsscript'
-        $pat = '(?m)^\s*(?:const|var|let)\s+VERSION\s*=\s*[''"](\d+\.\d+\.\d+)[''"]'
-        $m = FirstVersionMatch $pat { param($f) $f -like '*.gs' -or $f -like '*.js' }
-        if ($m) { $cfg.versionFiles += $m }
+    foreach ($t in $script:Types) {
+        if (& $t.detect) { $cfg.type = $t.id; & $t.fill $cfg; break }
     }
 
-    if ((& $has 'VERSION') -and ($cfg.versionFiles.Count -eq 0)) {
+    if ((RootHas 'VERSION') -and ($cfg.versionFiles.Count -eq 0)) {
         if ([regex]::Match((ReadText (Join-Path $script:Root 'VERSION')), '(\d+\.\d+\.\d+)').Success) { $cfg.versionFiles += @{ path = 'VERSION'; pattern = '(\d+\.\d+\.\d+)' } }
     }
     return $cfg
@@ -518,12 +545,7 @@ $script:SecretIgnore = @('.env', '.env.*', '!.env.example', '!.env.sample', '.cl
 
 function IgnoreFor($type) {
     $lines = @('# never commit secrets (added by gitship)') + $script:SecretIgnore + @('', '# system files', '.DS_Store', 'Thumbs.db', '')
-    switch ($type) {
-        'go' { $lines += @('# go', '/dist/', '*.exe', '*.test', '/' + (Split-Path -Leaf $script:Root)) }
-        'node' { $lines += @('# node', 'node_modules/', '*.log') }
-        'python' { $lines += @('# python', '__pycache__/', '*.pyc', '.venv/', 'venv/') }
-        'appsscript' { $lines += @('# apps script', 'node_modules/') }
-    }
+    foreach ($t in $script:Types) { if ($t.id -eq $type) { $lines += @(& $t.ignore) } }
     return (($lines -join "`n") + "`n")
 }
 
@@ -532,15 +554,15 @@ function AttributesFor($type) {
 }
 
 function DependabotFor($type) {
-    $eco = @{ go = 'gomod'; node = 'npm'; python = 'pip' }
-    $t = "version: 2`nupdates:`n  - package-ecosystem: github-actions`n    directory: /`n    schedule:`n      interval: weekly`n"
-    if ($eco.ContainsKey($type)) { $t += ("  - package-ecosystem: " + $eco[$type] + "`n    directory: /`n    schedule:`n      interval: weekly`n") }
-    return $t
+    $text = "version: 2`nupdates:`n  - package-ecosystem: github-actions`n    directory: /`n    schedule:`n      interval: weekly`n"
+    foreach ($t in $script:Types) {
+        if ($t.id -eq $type -and $t.dependabot) { $text += ("  - package-ecosystem: " + $t.dependabot + "`n    directory: /`n    schedule:`n      interval: weekly`n") }
+    }
+    return $text
 }
 
 function CiTemplateFor($type) {
-    $known = @('go', 'node', 'python', 'appsscript')
-    if ($known -contains $type) { return ('ci-' + $type + '.yml') }
+    foreach ($t in $script:Types) { if ($t.id -eq $type) { return $t.ci } }
     return 'ci-generic.yml'
 }
 
