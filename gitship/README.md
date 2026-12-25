@@ -25,23 +25,26 @@ Type a number, or paste the folder path [1]
   Not saved    : 3 file(s) changed since your last save
   Sent         : everything is on GitHub
 
-   1  Start a new GitHub repository for this project (first time)
-   2  Make an update - save my changes with a comment and send them to GitHub
+  Every day
+   2  Make an update - save my changes with a comment and send them to GitHub   <- suggested
    3  Start a new change on a separate copy
    4  Finish my change (add it to the main copy)
-   5  Publish a new version
    6  Get the latest from GitHub
+  Versions
+   5  Publish a new version
+  This project
    7  See what is going on
    8  Undo something
    9  Check my project for problems
-  10  Is my computer ready?
-  11  Explain the words (commit, branch ...)
+   S  Settings - change how gitship treats this project
+
+   M  More choices
    P  Work on a different project
    0  Quit
   Suggested right now: 2
 ```
 
-The menu always tells you what it suggests next. Nothing is changed until you confirm.
+The menu shows what fits your project right now (a project that is not on GitHub yet sees just the first step), always tells you what it suggests next, and **M** shows every choice. Nothing is changed until you confirm.
 
 ---
 
@@ -127,6 +130,7 @@ you what to do. If it passes, the change joins the main copy and your folder is 
 | `gitship sync` | get the newest changes from GitHub (for example if you work on two computers) |
 | `gitship status` | where things stand: unsaved files, your latest saves, published versions, GitHub's checks |
 | `gitship check` | look for problems (passwords, big files, your project's tests) without saving anything |
+| `gitship settings` | change how gitship treats this project, in plain words (menu **S**) |
 | `gitship learn` | the words explained |
 
 ## 4. Publish a version
@@ -182,8 +186,8 @@ A project with no version number yet starts with `gitship release minor` (0.1.0)
 ## 7. Safety: passwords, keys and big files
 
 Before the first save and every save and release, gitship reads the files it is about to send and **stops** if it finds:
-- files that normally hold secrets (`.env`, `.clasprc.json`, `*.pem`, `id_rsa`, `credentials.json`, service-account files ...);
-- text that looks like a secret: private keys, AWS keys, GitHub / Slack / Google tokens and API keys, `sk-` keys, a password inside a web address;
+- files that normally hold secrets (`.env`, `.clasprc.json`, `*.pem`, `id_rsa`, `credentials.json`, service-account and Google `client_secret` files ...);
+- text that looks like a secret: private keys, AWS keys, GitHub / Slack / Google tokens and API keys, Stripe live keys, `sk-` keys, a password inside a web address;
 - downloads (zip, exe, dmg, msi ...) and files over 10 MB - those belong in GitHub Releases, not in the project.
 
 It tells you the file and line - **never the secret itself**. The generated `.gitignore` already keeps the usual secret files out.
@@ -233,21 +237,22 @@ If you already have your own GitHub workflows, they are kept - then list their j
 | "GitHub found a problem with the change" | open the review request link, see which check failed, fix it, `gitship save`, `gitship finish` again |
 | "GitHub has newer changes" | `gitship sync`, then try again |
 | the first GitHub check run is red | normal once: open the run, read the failing step, fix it on a separate copy |
+| something else went wrong, or looks like a bug | run `gitship report` (menu **M**, then **R**). It copies one block you can paste into an issue on the project's GitHub page. Your name, passwords and keys are left out - read it before you paste |
 
 Uninstall: delete `%LOCALAPPDATA%\gitship` and remove that folder from your user PATH.
 On macOS/Linux use PowerShell 7: `pwsh gitship.ps1`.
 
 ## 10. What has been tested - and what has not
 
-Tested (129 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
+Tested (181 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
 the files for Go, Node, Python, Apps Script, VERSION-file and tag-only projects; setting up against a stand-in for GitHub (the real
 GitHub CLI's options were checked against its own help); save, start, finish (including GitHub's checks failing), sync, undo (all
 three kinds), the menu and the which-project question (pasted paths, quoted paths, recent projects, a missing folder, a brand-new project, a folder inside a project, switching project, wrong numbers, input ending), the plain-language questions, every refusal
 (secrets, downloads, unsaved changes, wrong place, GitHub ahead, failing tests, existing label, disagreeing version files), the release
-script that runs on GitHub, and a run on a real Go project.
+script that runs on GitHub, and a run on a real Go project. Version 1.3.0 adds checks for the run log and report (including that your name and secrets are left out), the settings screen (including that a failed write puts the old file back) and the adapting menu.
 
 **Not tested:** against the real GitHub (the first `setup` is the real test - nothing is created until you confirm), and in Windows
-PowerShell 5.1 at run time (written to be compatible; syntax-checked in PowerShell 7). If something looks odd, tell me what you
+PowerShell 5.1 at run time (written to be compatible; syntax-checked in PowerShell 7). The run log, the report's clipboard copy and the hiding of Windows-style folder paths have only been run on Linux. If something looks odd, tell me what you
 typed and what you saw and it gets fixed the same way.
 
 ## Files

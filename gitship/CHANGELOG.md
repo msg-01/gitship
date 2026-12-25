@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+Easier to read, safer, and ready for bug reports.
+- **A menu that adapts.** Choices are grouped (Every day, Versions, This project) and only what fits the project is shown: before it is on GitHub you see the first step and More. **M** shows every choice, **R** copies a report, **S** opens Settings. Every number keeps the meaning it had in 1.2.0, and the suggested step is marked.
+- **Settings screen** (`gitship settings`, menu **S**): change the project type, main branch, version tag start, changelog, checks, GitHub checks, build, release files, the after-publishing command and the safety scan skip list in plain words. Every change says what it does and asks first. The file is read back after saving (the old one is put back if it cannot be read), and a file with entries gitship does not know is never rewritten.
+- **Run log and `gitship report`**: gitship keeps a short log of its steps, warnings and the error that stopped a run (`%LOCALAPPDATA%\gitship\gitship.log`). `gitship report` turns it into one block to paste into an issue. Tokens, keys, your git name and e-mail, your home folder and your user name are left out.
+- **Safety scan**: also stops Stripe live keys (`sk_live_...`, `rk_live_...`) and Google OAuth `client_secret*.json` files; the generated `.gitignore` lists `client_secret*.json`.
+- Every kind of project now lives in one table inside the script (no change in behaviour: the same files are written and the same text is shown).
+- 181 automatic checks.
+
 ## 1.2.0
 It asks which project, then what to do - no need to open a terminal inside the project.
 - Starting `gitship` first asks **which project**: paste a folder path (quotes from "Copy as path" are fine), pick one of your last 8 projects (Enter picks the first), type another folder, or - on Windows - browse for it in a window.

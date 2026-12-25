@@ -36,7 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.2.0'
+$script:Version = '1.3.0'
 $script:Kind = $Kind
 $script:Message = $Message
 $script:Name = $Name
