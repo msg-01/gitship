@@ -426,6 +426,7 @@ $script:SecretFileRules = @(
     '\.(pem|p12|pfx|jks|keystore)$',
     '(^|/)credentials\.json$',
     '(^|/)service[-_]?account[^/]*\.json$',
+    '(^|/)client_secret[^/]*\.json$',
     '\.tfstate(\.backup)?$',
     '(^|/)\.htpasswd$'
 )
@@ -439,6 +440,7 @@ $script:SecretContentRules = @(
     @{ name = 'a Google access token'; rx = '\bya29\.[0-9A-Za-z_\-]{20,}' },
     @{ name = 'an OAuth refresh token'; rx = '"refresh_token"\s*:\s*"[^"]{20,}"' },
     @{ name = 'an API key (sk-...)'; rx = '\bsk-(?:ant-)?[A-Za-z0-9_\-]{32,}' },
+    @{ name = 'a Stripe live key'; rx = '\b[sr]k_live_[A-Za-z0-9]{16,}' },
     @{ name = 'a password inside a web address'; rx = '://[^/\s:@]+:[^/\s:@]{4,}@' }
 )
 
@@ -541,7 +543,7 @@ function MakeFile($rel, $text, $made) {
     $made.Add($rel) | Out-Null
 }
 
-$script:SecretIgnore = @('.env', '.env.*', '!.env.example', '!.env.sample', '.clasprc.json', '*.pem', '*.key', '*.p12', '*.pfx', '*.jks', '*.keystore', 'id_rsa', 'id_ed25519', 'credentials.json', 'service-account*.json', '*.tfstate', '.htpasswd')
+$script:SecretIgnore = @('.env', '.env.*', '!.env.example', '!.env.sample', '.clasprc.json', '*.pem', '*.key', '*.p12', '*.pfx', '*.jks', '*.keystore', 'id_rsa', 'id_ed25519', 'credentials.json', 'service-account*.json', 'client_secret*.json', '*.tfstate', '.htpasswd')
 
 function IgnoreFor($type) {
     $lines = @('# never commit secrets (added by gitship)') + $script:SecretIgnore + @('', '# system files', '.DS_Store', 'Thumbs.db', '')

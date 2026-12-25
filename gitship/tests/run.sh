@@ -153,6 +153,14 @@ mk_go; printf 'x' > $P/.env.example; printf 'https://user:hunter22@example.com/x
 ok "a password inside a web address is caught" "[ $rc -ne 0 ] && has 'links.txt:1' $T/f6.out"
 mk_go; printf '\xff\xfe binary\x00\n' > $P/blob.dat; gs setup -Yes > $T/f7.out 2>&1; ok "odd binary files do not break the scan" "[ \$? -eq 0 ]"
 
+mk_go; printf "const K = 'sk_live_%s';\n" "$(printf 'a%.0s' $(seq 1 24))" > $P/billing.js; gs setup -Yes > $T/f8.out 2>&1; rc=$?
+ok "setup refuses a Stripe live key" "[ $rc -ne 0 ] && has 'billing.js:1' $T/f8.out && has 'Stripe live key' $T/f8.out"
+ok "...the Stripe key itself is never printed" "! has 'sk_live_aaaa' $T/f8.out"
+mk_go; printf "const P = 'pk_live_%s'; const T = 'sk_test_%s';\n" "$(printf 'a%.0s' $(seq 1 24))" "$(printf 'a%.0s' $(seq 1 24))" > $P/billing.js; gs setup -Yes > $T/f9.out 2>&1; ok "a Stripe publishable key and a test key are not flagged" "[ \$? -eq 0 ]"
+mk_go; gs init -Yes >/dev/null 2>&1; sed -i '/^client_secret\*\.json$/d' $P/.gitignore; printf '{"web":{"client_id":"x"}}' > $P/client_secret_123.apps.googleusercontent.com.json; gs check > $T/f10.out 2>&1; rc=$?
+ok "a Google OAuth client_secret file is refused (also in a project set up by an older gitship)" "[ $rc -ne 0 ] && has 'client_secret_123' $T/f10.out && has 'normally holds secrets' $T/f10.out"
+mk_go; printf 'notes' > $P/client_secret_notes.md; gs setup -Yes > $T/f11.out 2>&1; ok "an ordinary file with client_secret in its name is fine" "[ \$? -eq 0 ]"
+mk_go; gs init -Yes >/dev/null 2>&1; ok ".gitignore keeps client_secret files out" "has 'client_secret\*.json' $P/.gitignore"
 echo "##### G. the release script that runs on GitHub"
 mk_go; gs setup -Yes >/dev/null 2>&1
 printf '# Changelog\n\n## 1.2.4\n- from the changelog\n\n## 1.2.3\n- older\n' > $P/CHANGELOG.md; sed -i 's/1\.2\.3/1.2.4/' $P/main.go; g commit -qam "chore: prepare 1.2.4"; g push -q origin main
