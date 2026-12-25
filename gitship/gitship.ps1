@@ -24,7 +24,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('menu', 'help', 'learn', 'install', 'doctor', 'init', 'setup', 'save', 'start', 'finish', 'sync', 'undo', 'check', 'release', 'status')][string]$Command = 'menu',
+    [Parameter(Position = 0)][ValidateSet('menu', 'help', 'learn', 'install', 'doctor', 'init', 'setup', 'save', 'start', 'finish', 'sync', 'undo', 'check', 'release', 'status', 'report')][string]$Command = 'menu',
     [Parameter(Position = 1)][string]$Kind,
     [string]$Path = '.',
     [string]$Name,
@@ -48,9 +48,55 @@ $script:IsWin = ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
 function Step($text) { Write-Host ('==> ' + $text) -ForegroundColor Cyan }
 function Good($text) { Write-Host ('  ok  ' + $text) -ForegroundColor Green }
 function Bad($text) { Write-Host (' FAIL ' + $text) -ForegroundColor Red }
-function Warn($text) { Write-Host ('!!  ' + $text) -ForegroundColor Yellow }
+function Warn($text) { LogLine ('warning: ' + $text); Write-Host ('!!  ' + $text) -ForegroundColor Yellow }
 function Fail($text) { throw $text }
 function Have($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }
+
+# ------------------------------------------------------------ run log
+# One line per step gitship takes (commits, pushes, tags, repository changes, checks), every warning and the
+# error that stopped a run. Quiet look-ups are not logged. Tokens, keys and your user name are removed before
+# a line is written. "gitship report" shows the latest lines. Logging can never stop a command.
+function Redact($text) {
+    $s = [string]$text
+    if (-not $s) { return $s }
+    foreach ($rule in $script:SecretContentRules) { $s = [regex]::Replace($s, $rule.rx, '[removed]') }
+    $s = [regex]::Replace($s, '(user\.(?:name|email))[ =][^\r\n]*', '$1 [hidden]')
+    foreach ($h in @($env:USERPROFILE, $HOME)) {
+        if ($h -and $h.Length -gt 3) {
+            foreach ($form in @($h, $h.Replace('\', '/'))) { $s = $s.Replace($form, '%USERPROFILE%') }
+        }
+    }
+    foreach ($n in @($env:USERNAME, $env:USER)) {
+        if ($n -and $n.Length -gt 2 -and (@('user', 'root', 'runner', 'admin', 'administrator') -notcontains $n.ToLower())) {
+            $s = [regex]::Replace($s, '(?<![A-Za-z0-9])' + [regex]::Escape($n) + '(?![A-Za-z0-9])', '[user]', 'IgnoreCase')
+        }
+    }
+    return $s
+}
+function LogFile { return (Join-Path (DataDir) 'gitship.log') }
+function LogLine($text) {
+    try {
+        $one = (Redact (([string]$text) -replace '[\r\n]+', ' ')).Trim()
+        if ($one.Length -gt 300) { $one = $one.Substring(0, 300) + '...' }
+        $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '  ' + $one + "`n"
+        [System.IO.File]::AppendAllText((LogFile), $line, (New-Object System.Text.UTF8Encoding($false)))
+    } catch { }
+}
+function LogStep($what, $code) {
+    $mark = 'ok   '; $tail = ''
+    if ($code -ne 0) { $mark = 'FAIL '; $tail = '   (exit ' + $code + ')' }
+    LogLine ($mark + $what + $tail)
+}
+function LogStart($command) {
+    try {
+        $f = LogFile
+        if ((Test-Path -LiteralPath $f) -and ((New-Object System.IO.FileInfo $f).Length -gt 204800)) {
+            $keep = @([System.IO.File]::ReadAllLines($f) | Select-Object -Last 400)
+            [System.IO.File]::WriteAllLines($f, $keep, (New-Object System.Text.UTF8Encoding($false)))
+        }
+    } catch { }
+    LogLine ('---- gitship ' + $script:Version + '  ' + $command + '  in ' + $script:Root)
+}
 
 # Reads one line the person types. At the end of piped input it returns '' and remembers that input has ended.
 function ReadLine($prompt) {
@@ -184,18 +230,21 @@ if ($script:Root) { SetRoot $script:Root }
 
 function RunGit {
     & git -C $script:Root @args
-    if ($LASTEXITCODE -ne 0) { Fail ('git ' + ($args -join ' ') + ' failed') }
+    $code = $LASTEXITCODE
+    LogStep ('git ' + ($args -join ' ')) $code
+    if ($code -ne 0) { Fail ('git ' + ($args -join ' ') + ' failed') }
 }
 
 function GitOut {
     $out = & git -C $script:Root @args
-    if ($LASTEXITCODE -ne 0) { Fail ('git ' + ($args -join ' ') + ' failed') }
+    if ($LASTEXITCODE -ne 0) { LogStep ('git ' + ($args -join ' ')) $LASTEXITCODE; Fail ('git ' + ($args -join ' ') + ' failed') }
     if ($null -eq $out) { return '' }
     return (($out | Out-String).Trim())
 }
 
 function TryGh($what) {
     & gh @args
+    LogStep ('gh ' + ($args -join ' ')) $LASTEXITCODE
     if ($LASTEXITCODE -ne 0) { Warn ('Could not set: ' + $what + ' (your account or plan may not allow it - the rest goes on)') }
 }
 
@@ -511,6 +560,7 @@ function DownloadGuard($cfg, $only) {
 
 function RunChecks($cfg) {
     SecretGuard $cfg
+    LogStep 'safety scan: no secrets found' 0
     Good 'no secrets found in the files'
     foreach ($c in @($cfg.checks)) {
         if (-not $c) { continue }
@@ -518,10 +568,12 @@ function RunChecks($cfg) {
         if ($c -eq 'go-fmt') {
             Push-Location $script:Root
             try { $bad = (& gofmt -l . | Out-String).Trim() } finally { Pop-Location }
-            if ($bad) { Fail ("These files need gofmt -w:`n" + $bad) }
+            if ($bad) { LogStep 'check: go-fmt' 1; Fail ("These files need gofmt -w:`n" + $bad) }
+            LogStep 'check: go-fmt' 0
             continue
         }
         $code = InShell $c
+        LogStep ('check: ' + $c) $code
         if ($code -ne 0) { Fail ('The check failed (exit code ' + $code + '): ' + $c) }
     }
 }
@@ -645,6 +697,7 @@ function RepoSettings($slug, $cfg) {
 
     $scan = @{ security_and_analysis = @{ secret_scanning = @{ status = 'enabled' }; secret_scanning_push_protection = @{ status = 'enabled' } } }
     ($scan | ConvertTo-Json -Depth 6 -Compress) | & gh api -X PATCH "repos/$slug" --input - | Out-Null
+    LogStep 'gh api PATCH (secret scanning settings)' $LASTEXITCODE
     if ($LASTEXITCODE -ne 0) { Warn 'Could not set: secret scanning (your account or plan may not allow it - the rest goes on)' }
 
     Step ('Safety rules for the main copy (' + $cfg.branch + ')')
@@ -661,6 +714,7 @@ function RepoSettings($slug, $cfg) {
         required_conversation_resolution = $true
     }
     ($rules | ConvertTo-Json -Depth 6 -Compress) | & gh api -X PUT ("repos/$slug/branches/" + $cfg.branch + '/protection') --input - | Out-Null
+    LogStep 'gh api PUT (rules for the main copy)' $LASTEXITCODE
     if ($LASTEXITCODE -ne 0) { Warn 'Could not set the branch rules (a private repository on a free plan cannot have them - make it public or upgrade).' }
     else { Write-Host '    changes to the main copy now go through a review request and must pass the checks; history cannot be force-overwritten.'
         Write-Host '    You, as the owner, can still push directly in an emergency.' }
@@ -673,6 +727,7 @@ function DoSetup {
     if ($LASTEXITCODE -ne 0) {
         Write-Host '    A browser window opens - sign in there. Nothing secret is typed here.'
         & gh auth login --web --git-protocol https
+        LogStep 'gh auth login' $LASTEXITCODE
         if ($LASTEXITCODE -ne 0) { Fail 'Sign-in did not finish.' }
     }
 
@@ -728,6 +783,7 @@ function DoSetup {
         $extra = @()
         if ($cfg.description) { $extra = @('--description', [string]$cfg.description) }
         & gh repo create $repoName $visibility @extra --source $script:Root --remote origin --push
+        LogStep ('gh repo create ' + $repoName + ' ' + $visibility) $LASTEXITCODE
         if ($LASTEXITCODE -ne 0) { Fail 'GitHub could not create the repository (is the name already used?). Try:  gitship setup -Name another-name' }
     } else {
         Step 'The repository already exists - pushing'
@@ -1153,6 +1209,7 @@ function DoStart {
     if (HasRemote) {
         Step 'Getting the latest main copy'
         & git -C $script:Root pull --ff-only --quiet 2>$null
+        LogStep 'git pull --ff-only' $LASTEXITCODE
         if ($LASTEXITCODE -ne 0) { Warn 'Could not update from GitHub - starting from what is on this computer.' }
     }
     RunGit switch -c $new
@@ -1187,6 +1244,7 @@ function DoFinish {
         if ($LASTEXITCODE -ne 0) {
             Step 'Asking GitHub to add it to the main copy (a "pull request")'
             & gh pr create --base $cfg.branch --title $title --body $body
+            LogStep 'gh pr create' $LASTEXITCODE
             if ($LASTEXITCODE -ne 0) { Fail 'GitHub did not accept the request. Run  gitship doctor  to check your sign-in.' }
         } else { Write-Host '    A request for this change already exists on GitHub - using it.' }
 
@@ -1200,17 +1258,20 @@ function DoFinish {
                 Start-Sleep -Seconds 5
             }
             & gh pr checks --watch --fail-fast
+            LogStep 'gh pr checks --watch' $LASTEXITCODE
             if ($LASTEXITCODE -ne 0) { Fail 'GitHub found a problem with the change, so it was NOT added. Open the request on GitHub to see which check failed, fix it, then  gitship save  and  gitship finish  again.' }
         }
 
         Step 'Adding it to the main copy'
         & gh pr merge --squash --delete-branch
+        LogStep 'gh pr merge --squash --delete-branch' $LASTEXITCODE
         if ($LASTEXITCODE -ne 0) { Fail 'GitHub did not add the change (it may still be checking). Wait a minute and run  gitship finish  again.' }
     } finally { Pop-Location }
 
     if ((CurrentBranch) -ne $cfg.branch) { RunGit switch $cfg.branch }
     & git -C $script:Root pull --ff-only --quiet 2>$null
-    if (& git -C $script:Root branch --list $branch) { & git -C $script:Root branch -D $branch *> $null }
+    LogStep 'git pull --ff-only' $LASTEXITCODE
+    if (& git -C $script:Root branch --list $branch) { & git -C $script:Root branch -D $branch *> $null; LogStep ('git branch -D ' + $branch) $LASTEXITCODE }
     Write-Host ''
     Write-Host ('Done. Your change is now part of the main copy (' + $cfg.branch + ') and this folder is back on it.') -ForegroundColor Green
     Write-Host '  Next change:  gitship start      Publish a version:  gitship release minor'
@@ -1389,6 +1450,52 @@ function DoCheck {
     Write-Host 'All checks passed.' -ForegroundColor Green
 }
 
+function ReportText {
+    $r = @('=== gitship report ===')
+    $r += ('gitship        ' + $script:Version)
+    $r += ('PowerShell     ' + $PSVersionTable.PSVersion.ToString() + ' (' + $PSVersionTable.PSEdition + ')')
+    if ($script:IsWin) { $sys = 'Windows ' + [System.Environment]::OSVersion.Version.ToString() } else { $sys = [System.Environment]::OSVersion.VersionString }
+    $r += ('System         ' + $sys)
+    if (Have 'git') { $r += ('git            ' + ((((& git --version) + '') -replace '^git version ', '').Trim())) } else { $r += 'git            missing' }
+    if (Have 'gh') {
+        $v = ((((& gh --version | Select-Object -First 1) + '') -replace '^gh version ', '').Trim())
+        if (-not $v) { $v = 'found' }
+        & gh auth status *> $null
+        if ($LASTEXITCODE -eq 0) { $v += ', signed in' } else { $v += ', not signed in' }
+        $r += ('gh             ' + $v)
+    } else { $r += 'gh             missing' }
+    $cfg = $null; $note = ''
+    try { $cfg = LoadConfig } catch { $note = '  (' + $_.Exception.Message + ')' }
+    if ($cfg) { $r += ('Project type   ' + (TypeName $cfg.type)) } else { $r += ('Project type   none found here' + $note) }
+    $r += ('Folder         ' + $script:Root)
+    if ((Have 'git') -and (InsideRepo)) {
+        if (HasRemote) { $r += 'Repository     connected to GitHub' } else { $r += 'Repository     not on GitHub yet' }
+    } else { $r += 'Repository     not a git repository' }
+    $r += ''
+    $r += 'Last steps (newest last)'
+    $tail = @()
+    $f = LogFile
+    if (Test-Path -LiteralPath $f) { $tail = @([System.IO.File]::ReadAllLines($f) | Select-Object -Last 25) }
+    if ($tail.Count -eq 0) { $r += '  (no steps recorded yet)' } else { foreach ($l in $tail) { $r += ('  ' + $l) } }
+    return (Redact ($r -join "`n"))
+}
+
+# One block a person can paste into an issue. Their user name, tokens and keys are removed.
+function DoReport {
+    $text = ReportText
+    Write-Host ''
+    Write-Host $text
+    Write-Host ''
+    $copied = $false
+    try {
+        Set-Clipboard -Value $text -ErrorAction Stop
+        $back = ([string](Get-Clipboard -Raw -ErrorAction Stop)) -replace "`r`n", "`n"
+        if ($back.Trim() -eq $text.Trim()) { $copied = $true }
+    } catch { }
+    if ($copied) { Good 'Copied to the clipboard. Look it over, then paste it into your issue.' }
+    else { Write-Host 'Select the text above, look it over, then paste it into your issue.' }
+}
+
 function DoDoctor {
     $problems = 0
     Step 'Is this computer ready?'
@@ -1480,6 +1587,7 @@ function ShowHelp {
     Write-Host 'Looking around'
     Write-Host '  gitship status          where things stand      gitship check     look for problems'
     Write-Host '  gitship init            write .gitship.json and the standard files (setup does this too)'
+    Write-Host '  gitship report          a block to paste into an issue when something goes wrong (no passwords or keys)'
     Write-Host '  gitship learn           the words explained (commit, branch, pull request ...)'
     Write-Host ''
     Write-Host '  Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Name x repository name   -Path dir other folder'
@@ -1487,6 +1595,7 @@ function ShowHelp {
 }
 
 try {
+    if (@('help', 'learn', 'report') -notcontains $Command) { LogStart $Command }
     switch ($Command) {
         'menu'    { DoMenu }
         'help'    { ShowHelp }
@@ -1503,9 +1612,11 @@ try {
         'check'   { DoCheck }
         'release' { DoRelease }
         'status'  { DoStatus }
+        'report'  { DoReport }
         default   { ShowHelp }
     }
 } catch {
+    LogLine ('FAILED: ' + $_.Exception.Message)
     Write-Host ''
     Write-Host ('ERROR: ' + $_.Exception.Message) -ForegroundColor Red
     exit 1

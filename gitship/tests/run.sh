@@ -300,5 +300,32 @@ gsc '7\n\n0\n' -Path $P1 > $T/k12.out 2>&1; ok "-Path skips the question" "! has
 rm -rf $T/desk $T/inst; mkdir -p $T/desk; (cd $T && GITSHIP_DESKTOP=$T/desk "$PW" -NoProfile -File "$GS/gitship.ps1" install -To $T/inst < /dev/null > $T/k13.out 2>&1)
 ok "install puts a double-click launcher on the Desktop that opens the menu" "[ -f $T/desk/gitship.cmd ] && has \"$T/inst/gitship.ps1\" $T/desk/gitship.cmd && has ' menu' $T/desk/gitship.cmd && [ -f \"$T/inst/Start gitship.cmd\" ]"
 
+echo "##### L. run log and report"
+LOG=$T/home/.config/gitship/gitship.log; rm -f $LOG
+mk_go; gs setup -Yes > $T/l1.out 2>&1
+ok "a run writes its steps to the log" "[ -f $LOG ] && grep -q -E '^[0-9-]+ [0-9:]+  ---- gitship [0-9.]+  setup' $LOG && grep -q 'ok   git commit' $LOG && grep -q 'ok   gh repo create' $LOG"
+mk_go; printf "const K = 'sk_live_%s';\\n" "$(printf 'a%.0s' $(seq 1 24))" > $P/billing.js; gs setup -Yes > $T/l2.out 2>&1
+ok "a run that stops is recorded with its reason" "grep -q 'FAILED: Possible secrets' $LOG && grep -q 'billing.js:1' $LOG"
+ok "...and the key itself is not in the log" "! grep -q 'sk_live_aaaa' $LOG"
+mk_go; gs setup -Yes >/dev/null 2>&1; printf '\n// two\n' >> $P/main.go; gs save "rotated AKIAIOSFODNN7EXAMPLE today" -Yes > $T/l3.out 2>&1
+ok "a key typed into a save message never reaches the log" "grep -q 'git commit' $LOG && ! grep -q 'AKIAIOSFODNN7EXAMPLE' $LOG && grep -q '\\[removed\\]' $LOG"
+python3 -c "
+import os; p='$LOG'; os.makedirs(os.path.dirname(p), exist_ok=True)
+open(p,'w').write(''.join('2020-01-01 00:00:00  ok   filler line %05d xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n' % i for i in range(5000)))"
+mk_go; gs status > $T/l4.out 2>&1
+ok "an old long log is cut down to its newest lines" "[ \$(wc -l < $LOG) -lt 450 ] && [ \$(wc -l < $LOG) -gt 390 ] && grep -q 'filler line 04999' $LOG && ! grep -q 'filler line 00000' $LOG"
+rm -f $LOG; mk_go; gs report > $T/l5.out 2>&1; rc=$?
+ok "report with nothing recorded says so and still prints the facts" "[ $rc -eq 0 ] && has '=== gitship report ===' $T/l5.out && has 'PowerShell ' $T/l5.out && has '(no steps recorded yet)' $T/l5.out"
+newp home/zedtester-proj; printf 'module x\n' > $P/go.mod; printf 'package main\nconst version = "1.2.3"\nfunc main(){}\n' > $P/main.go; gs setup -Yes >/dev/null 2>&1
+(cd $P && USERNAME=zedtester "$PW" -NoProfile -File "$GS/gitship.ps1" report < /dev/null) > $T/l6.out 2>&1
+ok "report shows the project type and the latest steps" "has 'Project type   Go' $T/l6.out && has 'Last steps' $T/l6.out && has 'ok   git commit' $T/l6.out"
+ok "report hides your user name and your home folder" "! has 'zedtester' $T/l6.out && ! has \"$T/home\" $T/l6.out && has '%USERPROFILE%' $T/l6.out"
+ok "report hides your git name and e-mail" "! has 'Test User' $T/l6.out && ! has 'users.noreply' $T/l6.out && has 'user.name \\[hidden\\]' $T/l6.out"
+mk_go; printf '{' > $P/.gitship.json; gs report > $T/l7.out 2>&1
+ok "report still works when .gitship.json is broken" "[ \$? -eq 0 ] && has 'not valid JSON' $T/l7.out"
+gsc '' report > $T/l8.out 2>&1
+ok "report works outside a project" "[ \$? -eq 0 ] && has 'Project type   none found here' $T/l8.out && has 'not a git repository' $T/l8.out"
+gs help > $T/l9.out 2>&1; ok "help lists the report command" "has 'gitship report' $T/l9.out"
+
 echo; echo "RESULT: $pass passed, $fail failed"
 [ $fail -eq 0 ]
