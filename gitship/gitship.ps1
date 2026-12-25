@@ -1350,6 +1350,32 @@ function DoLearn {
     Write-Host 'Working alone on something small? You can skip start/finish and just use  gitship save  on the main copy.'
 }
 
+# The menu. One table drives what is shown. A key always means the same thing; only what is visible changes.
+# when: 'setup' = only before the project is on GitHub, 'github' = only after, 'always', 'more' = only under "More choices".
+$script:MenuItems = @(
+    @{ key = '1';  group = 'Get started';  when = 'setup';  text = 'Start a new GitHub repository for this project (first time)' },
+    @{ key = '2';  group = 'Every day';    when = 'github'; text = 'Make an update - save my changes with a comment and send them to GitHub' },
+    @{ key = '3';  group = 'Every day';    when = 'github'; text = 'Start a new change on a separate copy' },
+    @{ key = '4';  group = 'Every day';    when = 'github'; text = 'Finish my change (add it to the main copy)' },
+    @{ key = '6';  group = 'Every day';    when = 'github'; text = 'Get the latest from GitHub' },
+    @{ key = '5';  group = 'Versions';     when = 'github'; text = 'Publish a new version' },
+    @{ key = '7';  group = 'This project'; when = 'github'; text = 'See what is going on' },
+    @{ key = '8';  group = 'This project'; when = 'github'; text = 'Undo something' },
+    @{ key = '9';  group = 'This project'; when = 'github'; text = 'Check my project for problems' },
+    @{ key = '10'; group = 'Help';         when = 'more';   text = 'Is my computer ready?' },
+    @{ key = '11'; group = 'Help';         when = 'more';   text = 'Explain the words (commit, branch ...)' },
+    @{ key = 'R';  group = 'Help';         when = 'more';   text = 'Copy a report to paste into an issue when something goes wrong' }
+)
+function MenuVisible($item, $onGitHub, $showAll) {
+    if ($showAll) { return $true }
+    switch ($item.when) {
+        'always' { return $true }
+        'setup'  { return (-not $onGitHub) }
+        'github' { return $onGitHub }
+        default  { return $false }
+    }
+}
+
 function DoMenu {
     NeedTools $false
     if (-not $script:ExplicitPath) {
@@ -1358,28 +1384,29 @@ function DoMenu {
         SetRoot $picked
     }
     RememberProject $script:Root
+    $showAll = $false
     while ($true) {
         $st = ProjectState
+        $onGitHub = ($st.repo -and [bool]$st.remote)
         $suggest = Suggest $st
         Write-Host ''
         Write-Host ('=== gitship ' + $script:Version + ' ===') -ForegroundColor Cyan
         ShowState $st
         Write-Host ''
-        Write-Host '   1  Start a new GitHub repository for this project (first time)'
-        Write-Host '   2  Make an update - save my changes with a comment and send them to GitHub'
-        Write-Host '   3  Start a new change on a separate copy'
-        Write-Host '   4  Finish my change (add it to the main copy)'
-        Write-Host '   5  Publish a new version'
-        Write-Host '   6  Get the latest from GitHub'
-        Write-Host '   7  See what is going on'
-        Write-Host '   8  Undo something'
-        Write-Host '   9  Check my project for problems'
-        Write-Host '  10  Is my computer ready?'
-        Write-Host '  11  Explain the words (commit, branch ...)'
+        $lastGroup = ''
+        foreach ($item in $script:MenuItems) {
+            if (-not (MenuVisible $item $onGitHub $showAll)) { continue }
+            if ($item.group -ne $lastGroup) { Write-Host ('  ' + $item.group) -ForegroundColor Cyan; $lastGroup = $item.group }
+            $line = ('{0,4}  {1}' -f $item.key, $item.text)
+            if ([string]$suggest -eq $item.key) { $line += '   <- suggested' }
+            Write-Host $line
+        }
+        Write-Host ''
+        if ($showAll) { Write-Host '   M  Fewer choices' } else { Write-Host '   M  More choices' }
         Write-Host '   P  Work on a different project'
         Write-Host '   0  Quit'
         Write-Host ('  Suggested right now: ' + $suggest) -ForegroundColor Green
-        $choice = ReadLine 'What do you want to do? (type a number)'
+        $choice = ReadLine 'What do you want to do? (type a number or letter)'
         if ($script:Eof -or $choice -eq '0' -or $choice -ieq 'q') { return }
         if (-not $choice) { continue }
         if ($choice -ieq 'p') {
@@ -1388,6 +1415,7 @@ function DoMenu {
             if ($script:Eof) { return }
             continue
         }
+        if ($choice -ieq 'm') { $showAll = -not $showAll; continue }
         $script:Kind = ''
         $script:Message = ''
         $script:Name = ''
@@ -1407,6 +1435,7 @@ function DoMenu {
                 '9' { DoCheck }
                 '10' { DoDoctor }
                 '11' { DoLearn }
+                'R' { DoReport }
                 default { Write-Host '  That is not on the list - type a number from the menu.' -ForegroundColor Yellow }
             }
         } catch {

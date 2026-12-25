@@ -264,7 +264,15 @@ mk_tags; gsi '' -Path $P > $T/j6.out 2>&1; ok "menu in a project that is not set
 gsi '11\n\n0\n' -Path $P > $T/j7.out 2>&1; ok "menu: the words explained" "has 'pull request' $T/j7.out && has 'A normal day' $T/j7.out"
 gs learn > $T/j8.out 2>&1; ok "gitship learn explains commit, branch, tag, release" "has 'a \"commit\"' $T/j8.out && has 'a \"branch\"' $T/j8.out && has 'tag ' $T/j8.out && has 'release ' $T/j8.out"
 
-ok "menu labels say what they do: new repository, update with a comment" "has 'Start a new GitHub repository for this project' $T/j1.out && has 'Make an update - save my changes with a comment' $T/j1.out && has 'Work on a different project' $T/j1.out"
+ok "menu labels say what they do: new repository, update with a comment" "has 'Start a new GitHub repository for this project' $T/j6.out && has 'Make an update - save my changes with a comment' $T/j1.out && has 'Work on a different project' $T/j1.out"
+ok "menu is grouped by situation" "has 'Every day' $T/j1.out && has 'Versions' $T/j1.out && has 'This project' $T/j1.out && has 'Publish a new version' $T/j1.out"
+ok "menu before setup shows only the first step, and More" "has 'Start a new GitHub repository' $T/j6.out && ! has 'Publish a new version' $T/j6.out && ! has 'Undo something' $T/j6.out && has 'More choices' $T/j6.out"
+ok "menu after setup hides the first-time step" "! has 'Start a new GitHub repository' $T/j1.out && has 'More choices' $T/j1.out"
+ok "menu marks the suggested step" "grep -q -E 'Make an update.*<- suggested' $T/j5.out"
+gsi 'm\n0\n' -Path $P > $T/j13.out 2>&1
+ok "M shows every choice and offers to show fewer" "has 'Fewer choices' $T/j13.out && has 'Is my computer ready' $T/j13.out && has 'Explain the words' $T/j13.out && has 'Copy a report' $T/j13.out && [ \$(grep -c 'Is my computer ready' $T/j13.out) -eq 1 ]"
+gsi 'r\n\n0\n' -Path $P > $T/j14.out 2>&1; ok "menu: R shows the report" "has '=== gitship report ===' $T/j14.out"
+mk_tags; gsi '2\n\n0\n' -Path $P > $T/j15.out 2>&1; ok "typing a hidden number still works and explains" "has 'not set up yet' $T/j15.out && has 'menu choice 1' $T/j15.out"
 echo "   -- plain-language questions"
 mk_go; gsi 'y\nmy-fancy-name\n2\ny\n' setup > $T/j10.out 2>&1; rc=$?
 ok "setup asks the name and who may see it, then creates a private project" "[ $rc -eq 0 ] && has 'repo create my-fancy-name --private' $T/gh.log && has 'Who should be able to see this project' $T/j10.out"
