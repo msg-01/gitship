@@ -1,9 +1,9 @@
-# How gitship works (technical reference, v1.2.0)
+# How gitship works (technical reference, v1.3.0)
 
 ## Files
 ```
 gitship/
-  gitship.ps1                 the tool (one PowerShell file, ~1500 lines; Windows PowerShell 5.1 compatible, runs in PowerShell 7 too)
+  gitship.ps1                 the tool (one PowerShell file, ~1839 lines; Windows PowerShell 5.1 compatible, runs in PowerShell 7 too)
   gitship.cmd                 terminal shortcut:  powershell -NoProfile -ExecutionPolicy Bypass -File gitship.ps1 %*
   Start gitship.cmd           double-click: opens the menu, then waits (pause)
   Drop a project folder here.cmd   drag a folder onto it: opens the menu for that folder (skips the "which project" question)
@@ -16,12 +16,12 @@ gitship/
   tests/run.sh  tests/bin/gh  the test suite and a fake GitHub CLI
   README.md  CHANGELOG.md
 ```
-Written outside the project: only `projects.json` (the recent-projects list) in `%LOCALAPPDATA%\gitship` (Windows) or `~/.config/gitship`.
+Written outside the project: only two files in `%LOCALAPPDATA%\gitship` (Windows) or `~/.config/gitship`: `projects.json` (the recent-projects list) and `gitship.log` (the run log, see below).
 Inside the project gitship writes `.gitship.json` and the standard files; git's local config gets `user.name` / `user.email` if unset.
 
 ## Start-up
 `gitship.ps1 [command] [kind] [-Path dir] [-Name x] [-Message text] [-To dir] [-Private] [-DryRun] [-Yes]`
-Commands: `menu` (default) `help learn install doctor init setup save start finish sync undo check release status`.
+Commands: `menu` (default) `help learn install doctor init setup save start finish sync undo check release status report settings`.
 The second positional value (`$Kind`) is the release kind, the change name for `start`, the comment for `save`, or what to undo.
 The **project folder** (`$script:Root`) is: for `init` / `setup` the exact `-Path`; for `menu` without `-Path` it is chosen by the
 question below; for everything else the nearest folder (starting at `-Path`, upwards) that contains `.gitship.json` or `.git`.
@@ -37,11 +37,9 @@ question below; for everything else the nearest folder (starting at `-Path`, upw
 `-Path` given -> the question is skipped. End of input -> returns without choosing.
 
 ## The menu (DoMenu)
-Loop: `ProjectState` (is it a repo, remote, branch, number of changed files, saves not yet sent, last tag) -> `ShowState` -> numbered
-options -> `Suggest` (1 if not on GitHub; 2 if unsaved/unsent; 4 if on a separate copy with nothing pending; else 3) -> read a
-number -> run the action inside try/catch (a failure prints "Problem: ..." and returns to the menu) -> "Press Enter to go back".
-`P` switches project, `0`/`q` quits. Input is read with `[Console]::In.ReadLine()` (not `Read-Host`) so the **end of piped input is
-detectable** (`$script:Eof`) and the loop ends instead of repeating.
+Loop: `ProjectState` (is it a repo, remote, branch, number of changed files, saves not yet sent, last tag) -> `ShowState` -> the choices -> `Suggest` (1 if not on GitHub; 2 if unsaved/unsent; 4 if on a separate copy with nothing pending; else 3) -> read a key -> run the action inside try/catch (a failure prints "Problem: ..." and returns to the menu) -> "Press Enter to go back".
+The choices come from one table, `$script:MenuItems` (key, group, text, `when`). `MenuVisible` decides what is shown: `setup` items only before the project is on GitHub, `github` items only after, `more` items only after `M`. Groups are Every day / Versions / This project / Help; the suggested key gets `<- suggested`. A key never changes meaning between versions of the menu, and a choice that is not shown can still be typed (the action explains what to do first).
+`M` shows or hides the rest of the choices, `R` runs the report, `S` the settings, `P` switches project, `0`/`q` quits. Input is read with `[Console]::In.ReadLine()` (not `Read-Host`) so the **end of piped input is detectable** (`$script:Eof`) and the loop ends instead of repeating.
 
 ## Settings file `.gitship.json`
 | Field | Default | Meaning / validation |
@@ -60,6 +58,7 @@ detectable** (`$script:Eof`) and the loop ends instead of repeating.
 The file is written by `WriteConfig` (own JSON writer, because Windows PowerShell 5.1's `ConvertTo-Json` escapes `'` and `<`), read with `ConvertFrom-Json`.
 
 ## Project detection (DetectProject) - first match wins
+Every kind of project is one entry of the table `$script:Types` (id, name, CI template, Dependabot ecosystem, `.gitignore` lines, a `detect` block and a `fill` block that sets the version files and checks). `TypeName`, `IgnoreFor`, `DependabotFor`, `CiTemplateFor` and `DetectProject` all read it. To add a kind of project: one entry in the table and one `templates/ci-<id>.yml`.
 | Order | Found | type | versionFiles | checks |
 |---|---|---|---|---|
 | 1 | `go.mod` | go | first non-test `.go` file with `^\s*(const\|var)\s+version\s*=\s*"x.y.z"` | `go-fmt`, `go vet ./...`, `go test ./...` |
@@ -82,8 +81,8 @@ commit subjects since the last tag (without `chore: release...`); it only writes
 ## Safety scan (SecretGuard / DownloadGuard)
 Files scanned: tracked + untracked-but-not-ignored (`git ls-files`, `--others --exclude-standard`); without a repo, a folder walk. `save` scans only changed files.
 `.gitship.json` and paths matching `allow` are skipped; binary extensions are skipped; files over 1 MB are not content-scanned (20 000 lines max per file).
-- By **file name**: `.env` (not `.env.example/.sample/.template`), `.clasprc.json`, `id_rsa/dsa/ecdsa/ed25519`, `*.pem *.p12 *.pfx *.jks *.keystore`, `credentials.json`, `service-account*.json`, `*.tfstate`, `.htpasswd`.
-- By **content**: private key blocks, AWS access key ids (`AKIA...`), GitHub tokens (`gh[pousr]_...`, `github_pat_...`), Slack tokens, Google API keys (`AIza...`), Google access tokens (`ya29....`), OAuth `"refresh_token"` values, `sk-` / `sk-ant-` keys, passwords inside web addresses (`://user:pass@`).
+- By **file name**: `.env` (not `.env.example/.sample/.template`), `.clasprc.json`, `id_rsa/dsa/ecdsa/ed25519`, `*.pem *.p12 *.pfx *.jks *.keystore`, `credentials.json`, `service-account*.json`, `client_secret*.json`, `*.tfstate`, `.htpasswd`.
+- By **content**: private key blocks, AWS access key ids (`AKIA...`), GitHub tokens (`gh[pousr]_...`, `github_pat_...`), Slack tokens, Google API keys (`AIza...`), Google access tokens (`ya29....`), OAuth `"refresh_token"` values, `sk-` / `sk-ant-` keys, Stripe live keys (`sk_live_...`, `rk_live_...`), passwords inside web addresses (`://user:pass@`).
 - The message lists `file:line - looks like <kind>`; **the matched text is never printed**.
 - DownloadGuard: `zip exe tar.gz tgz dmg msi iso 7z rar` and any file over 10 MB.
 Both guards stop the action (setup, save, release, check).
@@ -128,6 +127,14 @@ writes version files + changelog, commits `chore: release v<x>` (only if somethi
 **On GitHub** (`release.yml` -> `.github/gitship-release.py`): the tag must start with `tagPrefix`, the tagged commit must be on `origin/<branch>`, every version file must show the tag's version,
 notes = the CHANGELOG section (else GitHub's generated notes), optional `build.command` (`{version}` replaced) and `build.artifacts` (globs; none found = stop),
 `gh release create <tag> <files> --title "<repo> <version>" <notes> --verify-tag`.
+
+## Run log and report
+`LogLine` appends one line per step to `gitship.log` in the data folder: `RunGit`, `TryGh` and the direct `gh` / `git` action calls call `LogStep` (`ok` or `FAIL` plus the exit code), `Warn` logs warnings and the top-level `catch` logs `FAILED: <message>`. Quiet look-ups are not logged. `LogStart` writes a header per command (not for help, learn and report) and cuts the file to its last 400 lines once it passes 200 KB. Logging is wrapped in try/catch so it can never stop a command.
+`Redact` runs on every line before it is written and on the whole report: secret patterns (the same `$script:SecretContentRules` the safety scan uses) become `[removed]`, the value after `user.name` / `user.email` becomes `[hidden]`, the home folder becomes `%USERPROFILE%` and the user name becomes `[user]` (not for generic names such as `root`).
+`gitship report` (`ReportText`) prints versions (gitship, PowerShell, system, git, gh and whether it is signed in), the project type, whether the folder is on GitHub and the last 25 log lines. It copies the text with `Set-Clipboard` and says so only when reading the clipboard back returns the same text.
+
+## Settings (DoSettings)
+`gitship settings` (menu `S`) needs a `.gitship.json`. It refuses when the file has entries outside `$script:ConfigKeys` (rewriting would lose them). Each choice explains what it changes and asks; typed values go through `OneLine` (no control characters, 300 characters at most) and are checked (`git check-ref-format --branch` for the branch, letters, numbers and `._-` for the tag start). `SaveSettings` keeps a copy of the old file, writes with `WriteConfig`, reads it back with `LoadConfig` and puts the old file back if that fails. `versionFiles` and `description` are shown but not edited here. Every saved change goes to the run log.
 
 ## install (DoInstall)
 Copies `gitship.ps1`, the three `.cmd` files, README, CHANGELOG and `templates/` to `%LOCALAPPDATA%\gitship` (or `-To`); on Windows adds that folder to the **user** PATH,

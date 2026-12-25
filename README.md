@@ -68,5 +68,6 @@ Help is welcome and you do not need to know git well. You can tell us what happe
 - [How it works](docs/HOW-IT-WORKS.md)
 - [Contributing](CONTRIBUTING.md)
 - [Testing](docs/TESTING.md)
+- [What the automatic checks do](docs/WHAT-THE-TESTS-CHECK.md)
 - [Changelog](gitship/CHANGELOG.md)
 - [License](LICENSE) (MIT)
