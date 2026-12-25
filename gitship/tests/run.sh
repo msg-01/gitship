@@ -335,5 +335,52 @@ gsc '' report > $T/l8.out 2>&1
 ok "report works outside a project" "[ \$? -eq 0 ] && has 'Project type   none found here' $T/l8.out && has 'not a git repository' $T/l8.out"
 gs help > $T/l9.out 2>&1; ok "help lists the report command" "has 'gitship report' $T/l9.out"
 
+echo "##### M. the settings screen"
+inchecks(){ EXP="$2" python3 -c 'import json,os,sys;d=json.load(open(sys.argv[1]));sys.exit(0 if os.environ["EXP"] in d["checks"] else 1)' "$1"; }
+jsonok(){ python3 -c 'import json,sys;json.load(open(sys.argv[1]))' "$1" 2>/dev/null; }
+nchecks(){ python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))["checks"]))' "$1"; }
+mk_go; gs setup -Yes >/dev/null 2>&1
+gsi '0\n' settings -Path $P > $T/m1.out 2>&1; rc=$?
+ok "settings shows every setting in plain words" "[ $rc -eq 0 ] && has '=== Settings for' $T/m1.out && has 'Project type' $T/m1.out && has 'Main branch' $T/m1.out && has 'Keep a changelog' $T/m1.out && has 'Checks before save and publish' $T/m1.out && has 'Version number lives in' $T/m1.out"
+gsi '' settings -Path $P > $T/m0.out 2>&1; ok "settings ends cleanly when input ends" "[ \$? -eq 0 ]"
+gsi '2\ntrunk\ny\n0\n' settings -Path $P > $T/m2.out 2>&1
+ok "the main branch name can be changed, after saying what that does" "has 'does not rename anything on GitHub' $T/m2.out && has '\"branch\": \"trunk\"' $P/.gitship.json && jsonok $P/.gitship.json"
+cp $P/.gitship.json $T/before.json; gsi '2\nbad~name\n0\n' settings -Path $P > $T/m3.out 2>&1
+ok "a branch name git refuses is refused and nothing changes" "has 'is not a name git accepts' $T/m3.out && cmp -s $P/.gitship.json $T/before.json"
+gsi '2\nmain\nn\n0\n' settings -Path $P > $T/m3b.out 2>&1; ok "answering no changes nothing" "has '\"branch\": \"trunk\"' $P/.gitship.json && ! has 'Saved' $T/m3b.out"
+gsi '4\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "the changelog can be turned off" "has '\"changelog\": false' $P/.gitship.json"
+gsi '4\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "...and on again" "has '\"changelog\": true' $P/.gitship.json"
+gsi '3\nrel-\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "the version tag start can be changed" "has '\"tagPrefix\": \"rel-\"' $P/.gitship.json"
+gsi '3\nnone\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "...and set to nothing" "has '\"tagPrefix\": \"\"' $P/.gitship.json"
+gsi '3\nbad prefix\n0\n' settings -Path $P > $T/m5.out 2>&1; ok "a tag start with spaces is refused" "has 'Use only letters, numbers' $T/m5.out && has '\"tagPrefix\": \"\"' $P/.gitship.json"
+gsi '1\n2\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "the project type can be changed" "has '\"type\": \"node\"' $P/.gitship.json"
+before=$(nchecks $P/.gitship.json)
+gsi '5\nA\n.\\check.ps1 -x "y"\n\ny\n0\n' settings -Path $P > $T/m6.out 2>&1
+ok "a check can be added; quotes and backslashes survive in valid JSON" "[ \$(nchecks $P/.gitship.json) -eq $((before+1)) ] && inchecks $P/.gitship.json '.\\check.ps1 -x \"y\"' && jsonok $P/.gitship.json"
+gsi '5\n1\n\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "a check can be removed by its number" "[ \$(nchecks $P/.gitship.json) -eq $before ]"
+cp $P/.gitship.json $T/before.json; gsi '5\nA\nbad\tline\n0\n' settings -Path $P > $T/m7.out 2>&1
+ok "a line with a tab is refused and nothing changes" "has 'control characters' $T/m7.out && cmp -s $P/.gitship.json $T/before.json"
+gsi '10\nA\nexample.env\nn\n\n0\n' settings -Path $P > $T/m8.out 2>&1
+ok "the safety scan skip list warns first, and 'no' adds nothing" "has 'NOT checked for passwords' $T/m8.out && ! has 'example.env' $P/.gitship.json"
+gsi '10\nA\nexample.env\ny\n\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "...and 'yes' adds it" "has '\"example.env\"' $P/.gitship.json && jsonok $P/.gitship.json"
+gsi '8\n0\n' settings -Path $P > $T/m9.out 2>&1; ok "release files need a build command first" "has 'Set a build command first' $T/m9.out"
+gsi '7\nmake dist\ny\n8\nA\ndist/tool.zip\n\ny\n0\n' settings -Path $P >/dev/null 2>&1
+ok "a build command and its release files can be set" "has '\"command\": \"make dist\"' $P/.gitship.json && has '\"dist/tool.zip\"' $P/.gitship.json && jsonok $P/.gitship.json"
+gsi '7\nnone\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "the build can be removed again" "! has '\"build\"' $P/.gitship.json && jsonok $P/.gitship.json"
+gsi '9\necho done\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "the after-publishing command can be set" "has '\"afterRelease\": \"echo done\"' $P/.gitship.json"
+gsi '9\nnone\ny\n0\n' settings -Path $P >/dev/null 2>&1; ok "...and removed" "! has 'afterRelease' $P/.gitship.json && jsonok $P/.gitship.json"
+ok "every saved change is in the run log" "grep -q 'settings: checks changed' $LOG && grep -q 'settings: main branch is now trunk' $LOG"
+python3 - "$P/.gitship.json" <<'PY'
+import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["customNote"]="mine"; open(p,"w").write(json.dumps(d,indent=2)+"\n")
+PY
+cp $P/.gitship.json $T/before.json; gsi '5\nA\nx\n\ny\n0\n' settings -Path $P > $T/m10.out 2>&1; rc=$?
+ok "a file with entries gitship does not know is never rewritten" "[ $rc -ne 0 ] && has 'does not know (customNote)' $T/m10.out && cmp -s $P/.gitship.json $T/before.json"
+mk_tags; gs settings > $T/m11.out 2>&1; rc=$?
+ok "a project that is not set up is told what to do first" "[ $rc -ne 0 ] && has 'Run  gitship setup' $T/m11.out"
+mk_go; gs setup -Yes >/dev/null 2>&1; gsi '' -Path $P > $T/m12.out 2>&1
+ok "the menu offers Settings once the project is on GitHub" "has 'Settings - change how gitship treats this project' $T/m12.out"
+gsi 's\n0\n\n0\n' -Path $P > $T/m13.out 2>&1; ok "menu: S opens the settings" "has '=== Settings for' $T/m13.out"
+gs help > $T/m14.out 2>&1; ok "help lists the settings command" "has 'gitship settings' $T/m14.out"
+
 echo; echo "RESULT: $pass passed, $fail failed"
 [ $fail -eq 0 ]

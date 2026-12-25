@@ -24,7 +24,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)][ValidateSet('menu', 'help', 'learn', 'install', 'doctor', 'init', 'setup', 'save', 'start', 'finish', 'sync', 'undo', 'check', 'release', 'status', 'report')][string]$Command = 'menu',
+    [Parameter(Position = 0)][ValidateSet('menu', 'help', 'learn', 'install', 'doctor', 'init', 'setup', 'save', 'start', 'finish', 'sync', 'undo', 'check', 'release', 'status', 'report', 'settings')][string]$Command = 'menu',
     [Parameter(Position = 1)][string]$Kind,
     [string]$Path = '.',
     [string]$Name,
@@ -1362,6 +1362,7 @@ $script:MenuItems = @(
     @{ key = '7';  group = 'This project'; when = 'github'; text = 'See what is going on' },
     @{ key = '8';  group = 'This project'; when = 'github'; text = 'Undo something' },
     @{ key = '9';  group = 'This project'; when = 'github'; text = 'Check my project for problems' },
+    @{ key = 'S';  group = 'This project'; when = 'github'; text = 'Settings - change how gitship treats this project' },
     @{ key = '10'; group = 'Help';         when = 'more';   text = 'Is my computer ready?' },
     @{ key = '11'; group = 'Help';         when = 'more';   text = 'Explain the words (commit, branch ...)' },
     @{ key = 'R';  group = 'Help';         when = 'more';   text = 'Copy a report to paste into an issue when something goes wrong' }
@@ -1435,6 +1436,7 @@ function DoMenu {
                 '9' { DoCheck }
                 '10' { DoDoctor }
                 '11' { DoLearn }
+                'S' { DoSettings }
                 'R' { DoReport }
                 default { Write-Host '  That is not on the list - type a number from the menu.' -ForegroundColor Yellow }
             }
@@ -1477,6 +1479,189 @@ function DoCheck {
     DownloadGuard $cfg
     Write-Host ''
     Write-Host 'All checks passed.' -ForegroundColor Green
+}
+
+# ------------------------------------------------------------ settings
+# Changes the settings in .gitship.json in plain words. Every change says what it does and asks first.
+# gitship writes the file in its own format, then reads it back; if it cannot, the old file is put back.
+# A file with entries gitship does not know is never rewritten here (they would be lost): edit it by hand.
+$script:ConfigKeys = @('type', 'branch', 'tagPrefix', 'changelog', 'description', 'versionFiles', 'checks', 'requiredChecks', 'build', 'afterRelease', 'allow')
+
+function OneLine($text, $what) {
+    $s = ([string]$text).Trim()
+    if ($s -match '[\x00-\x1F\x7F]') { Fail ($what + ' cannot contain tabs or other control characters.') }
+    if ($s.Length -gt 300) { Fail ($what + ' is too long (300 characters at most).') }
+    return $s
+}
+function ListText($items, $none) {
+    $items = @($items)
+    if ($items.Count -eq 0) { return $none }
+    $s = ($items -join ', ')
+    if ($s.Length -gt 46) { $s = $s.Substring(0, 43) + '...' }
+    return $s
+}
+function SameList($a, $b) { return ((@($a) -join "`n") -eq (@($b) -join "`n")) }
+function ConfigUnknownKeys {
+    $c = (ReadText (ConfigPath)) | ConvertFrom-Json
+    return @($c.PSObject.Properties.Name | Where-Object { $script:ConfigKeys -notcontains $_ })
+}
+function SaveSettings($cfg, $what) {
+    $backup = ReadText (ConfigPath)
+    WriteConfig $cfg
+    try { [void](LoadConfig) } catch {
+        WriteText (ConfigPath) $backup
+        Fail 'That change would have made .gitship.json unreadable, so nothing was changed.'
+    }
+    LogLine ('settings: ' + $what)
+    Good ('Saved. (' + $what + ')')
+}
+# Shows a list and lets the person add or remove lines. Returns the new list.
+function EditList($title, $items, $explain, $warn) {
+    $items = @($items)
+    while ($true) {
+        Write-Host ''
+        Write-Host $title -ForegroundColor Cyan
+        if ($explain) { Write-Host ('  ' + $explain) }
+        if ($items.Count -eq 0) { Write-Host '    (none)' }
+        for ($i = 0; $i -lt $items.Count; $i++) { Write-Host ('  ' + ($i + 1) + '  ' + $items[$i]) }
+        $a = ReadLine 'Type a number to remove that line, A to add one, or press Enter when done'
+        if ($script:Eof -or -not $a) { return @($items) }
+        $n = 0
+        if ($a -ieq 'a') {
+            $new = OneLine (ReadLine 'Type the new line') 'A line'
+            if (-not $new) { continue }
+            if ($warn) {
+                Write-Host ('  ' + $warn) -ForegroundColor Yellow
+                if (-not (Ask 'Add it anyway?')) { continue }
+            }
+            $items = @($items) + $new
+        } elseif ([int]::TryParse($a, [ref]$n) -and $n -ge 1 -and $n -le $items.Count) {
+            $k = $n - 1
+            $items = @(for ($j = 0; $j -lt $items.Count; $j++) { if ($j -ne $k) { $items[$j] } })
+        } else { Write-Host '  Type a number from the list, A, or just press Enter.' -ForegroundColor Yellow }
+    }
+}
+
+function DoSettings {
+    if (-not (LoadConfig)) { Fail 'This project has no .gitship.json yet. Run  gitship setup  first (menu choice 1).' }
+    $unknown = @(ConfigUnknownKeys)
+    if ($unknown.Count -gt 0) {
+        Fail ('.gitship.json has entries gitship does not know (' + ($unknown -join ', ') + '). Changing settings here would remove them, so edit the file by hand instead.')
+    }
+    while ($true) {
+        $cfg = LoadConfig
+        $arts = @(); $buildText = '(nothing)'
+        if ($cfg.build) { $buildText = [string]$cfg.build.command; $arts = @($cfg.build.artifacts) }
+        $after = '(nothing)'; if ($cfg.afterRelease) { $after = [string]$cfg.afterRelease }
+        $log = 'yes'; if (-not $cfg.changelog) { $log = 'no' }
+        $prefix = '(nothing)'; if ($cfg.tagPrefix) { $prefix = [string]$cfg.tagPrefix }
+        $rows = @(
+            @('1', 'Project type', (TypeName $cfg.type)),
+            @('2', 'Main branch', [string]$cfg.branch),
+            @('3', 'Version tags start with', $prefix),
+            @('4', 'Keep a changelog', $log),
+            @('5', 'Checks before save and publish', (ListText $cfg.checks '(none)')),
+            @('6', 'GitHub checks the main copy waits for', (ListText $cfg.requiredChecks '(none)')),
+            @('7', 'Build when publishing', $buildText),
+            @('8', 'Files to attach to a release', (ListText $arts '(none)')),
+            @('9', 'Run after publishing', $after),
+            @('10', 'Files the safety scan may skip', (ListText $cfg.allow '(none)'))
+        )
+        Write-Host ''
+        Write-Host ('=== Settings for ' + (Split-Path -Leaf $script:Root) + ' ===') -ForegroundColor Cyan
+        foreach ($r in $rows) { Write-Host ('{0,4}  {1,-40}{2}' -f $r[0], $r[1], $r[2]) }
+        Write-Host ('      {0,-40}{1}' -f 'Version number lives in', (ListText @($cfg.versionFiles | ForEach-Object { $_.path }) '(none found)'))
+        Write-Host '      (to change where the version number lives, edit .gitship.json by hand - see the guide)' -ForegroundColor DarkGray
+        Write-Host '   0  Back'
+        $choice = ReadLine 'What do you want to change? (type a number)'
+        if ($script:Eof -or -not $choice -or $choice -eq '0' -or $choice -ieq 'q') { return }
+        try {
+            switch ($choice) {
+                '1' {
+                    $ids = @(); $names = @()
+                    foreach ($t in $script:Types) { $ids += $t.id; $names += $t.name }
+                    $ids += 'generic'; $names += 'general (anything else)'
+                    $cur = [array]::IndexOf($ids, [string]$cfg.type) + 1
+                    if ($cur -lt 1) { $cur = $ids.Count }
+                    $n = Choose 'Which kind of project is this?' $names $cur
+                    if ($n -lt 1 -or $ids[$n - 1] -eq $cfg.type) { Write-Host '  Nothing changed.'; break }
+                    Write-Host '  This changes how gitship names and treats the project (for example which CI file new projects get). Your files are not touched.'
+                    if (Ask 'Change it?') { $cfg.type = $ids[$n - 1]; SaveSettings $cfg ('project type is now ' + $names[$n - 1]) }
+                }
+                '2' {
+                    $v = OneLine (ReadLine ('Name of the main copy (now: ' + $cfg.branch + ') - press Enter to keep it')) 'The name'
+                    if (-not $v -or $v -eq $cfg.branch) { Write-Host '  Nothing changed.'; break }
+                    & git check-ref-format --branch $v *> $null
+                    if ($LASTEXITCODE -ne 0) { Fail ('"' + $v + '" is not a name git accepts for a branch.') }
+                    Write-Host '  gitship will treat this as the main copy. It does not rename anything on GitHub, so make sure it matches.'
+                    if (Ask 'Change it?') { $cfg.branch = $v; SaveSettings $cfg ('main branch is now ' + $v) }
+                }
+                '3' {
+                    $v = OneLine (ReadLine ('Version tags start with (now: ' + $prefix + ') - type the new start, or  none  for nothing, Enter keeps it')) 'The start'
+                    if (-not $v) { Write-Host '  Nothing changed.'; break }
+                    if ($v -ieq 'none') { $v = '' }
+                    if ($v -notmatch '^[A-Za-z0-9._-]{0,20}$') { Fail 'Use only letters, numbers, dots, dashes and underscores (20 at most).' }
+                    if ($v -ceq [string]$cfg.tagPrefix) { Write-Host '  Nothing changed.'; break }
+                    Write-Host '  New versions will be tagged like this start + the number (for example v1.4.0). Tags already on GitHub are not renamed.'
+                    if (Ask 'Change it?') { $cfg.tagPrefix = $v; SaveSettings $cfg 'version tag start changed' }
+                }
+                '4' {
+                    if ($cfg.changelog) {
+                        Write-Host '  gitship adds a section to CHANGELOG.md every time you publish a version.'
+                        if (Ask 'Turn the changelog off?') { $cfg.changelog = $false; SaveSettings $cfg 'changelog is now off' }
+                    } else {
+                        Write-Host '  gitship will add a section to CHANGELOG.md every time you publish a version.'
+                        if (Ask 'Turn the changelog on?') { $cfg.changelog = $true; SaveSettings $cfg 'changelog is now on' }
+                    }
+                }
+                '5' {
+                    $new = @(EditList 'Checks before every save and publish' $cfg.checks 'Commands that must succeed, for example  npm test. The name  go-fmt  is a built-in check.' '')
+                    if (SameList $new $cfg.checks) { Write-Host '  Nothing changed.'; break }
+                    if (Ask 'Save these changes?') { $cfg.checks = $new; SaveSettings $cfg 'checks changed' }
+                }
+                '6' {
+                    $new = @(EditList 'GitHub checks the main copy waits for' $cfg.requiredChecks 'Names of the GitHub Actions jobs that must pass before a change joins the main copy. Leave empty if unsure.' '')
+                    if (SameList $new $cfg.requiredChecks) { Write-Host '  Nothing changed.'; break }
+                    if (Ask 'Save these changes?') { $cfg.requiredChecks = $new; SaveSettings $cfg 'required GitHub checks changed' }
+                }
+                '7' {
+                    $v = OneLine (ReadLine ('Command that builds your release files (now: ' + $buildText + ') - type  none  to remove it, Enter keeps it')) 'The command'
+                    if (-not $v) { Write-Host '  Nothing changed.'; break }
+                    if ($v -ieq 'none') {
+                        if (-not $cfg.build) { Write-Host '  Nothing changed.'; break }
+                        Write-Host '  This also clears the list of files to attach to a release.'
+                        if (Ask 'Remove the build?') { $cfg.build = $null; SaveSettings $cfg 'build removed' }
+                    } else {
+                        Write-Host '  gitship runs this command when you publish a version, then attaches the files listed under choice 8.'
+                        if (Ask 'Save it?') { $cfg.build = [pscustomobject]@{ command = $v; artifacts = @($arts) }; SaveSettings $cfg 'build command changed' }
+                    }
+                }
+                '8' {
+                    if (-not $cfg.build) { Fail 'Set a build command first (choice 7).' }
+                    $new = @(EditList 'Files to attach to a release' $arts 'Paths inside the project, for example  dist/tool.zip.' '')
+                    if (SameList $new $arts) { Write-Host '  Nothing changed.'; break }
+                    if (Ask 'Save these changes?') { $cfg.build = [pscustomobject]@{ command = [string]$cfg.build.command; artifacts = @($new) }; SaveSettings $cfg 'release files changed' }
+                }
+                '9' {
+                    $v = OneLine (ReadLine ('Command to run after publishing (now: ' + $after + ') - type  none  to remove it, Enter keeps it')) 'The command'
+                    if (-not $v) { Write-Host '  Nothing changed.'; break }
+                    if ($v -ieq 'none') { $v = '' }
+                    if ($v -ceq [string]$cfg.afterRelease) { Write-Host '  Nothing changed.'; break }
+                    Write-Host '  gitship runs this once, after a version has been published.'
+                    if (Ask 'Save it?') { $cfg.afterRelease = $v; SaveSettings $cfg 'after-publishing command changed' }
+                }
+                '10' {
+                    $new = @(EditList 'Files the safety scan may skip' $cfg.allow 'File names or patterns such as  docs/example.env  or  *.sample.' 'Files listed here are NOT checked for passwords and keys.')
+                    if (SameList $new $cfg.allow) { Write-Host '  Nothing changed.'; break }
+                    if (Ask 'Save these changes?') { $cfg.allow = $new; SaveSettings $cfg 'safety scan skip list changed' }
+                }
+                default { Write-Host '  That is not on the list - type a number from the menu.' -ForegroundColor Yellow }
+            }
+        } catch {
+            Write-Host ''
+            Write-Host ('Problem: ' + $_.Exception.Message) -ForegroundColor Red
+        }
+    }
 }
 
 function ReportText {
@@ -1616,6 +1801,7 @@ function ShowHelp {
     Write-Host 'Looking around'
     Write-Host '  gitship status          where things stand      gitship check     look for problems'
     Write-Host '  gitship init            write .gitship.json and the standard files (setup does this too)'
+    Write-Host '  gitship settings        change how gitship treats this project, in plain words'
     Write-Host '  gitship report          a block to paste into an issue when something goes wrong (no passwords or keys)'
     Write-Host '  gitship learn           the words explained (commit, branch, pull request ...)'
     Write-Host ''
@@ -1642,6 +1828,7 @@ try {
         'release' { DoRelease }
         'status'  { DoStatus }
         'report'  { DoReport }
+        'settings' { DoSettings }
         default   { ShowHelp }
     }
 } catch {
