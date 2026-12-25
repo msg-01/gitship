@@ -1,0 +1,35 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Automatic checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the files
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Show the tools this machine has
+        run: |
+          git --version
+          go version
+          node --version
+          python3 --version
+          pwsh --version
+      - name: Install actionlint
+        run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+      - name: Run the automatic checks
+        run: |
+          export ACTIONLINT="$(go env GOPATH)/bin/actionlint"
+          bash gitship/tests/run.sh
