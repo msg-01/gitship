@@ -1,0 +1,38 @@
+name: Better view or wording
+description: A screen, message or menu line that could be clearer
+title: "[View]: "
+labels: ["design"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas for how gitship looks and talks are very welcome. A screenshot or a sketch is plenty. [docs/DESIGN.md](https://github.com/MSG-01/gitship/blob/main/docs/DESIGN.md) explains the style.
+  - type: input
+    id: where
+    attributes:
+      label: Where is it?
+      description: Which menu, screen or message?
+      placeholder: "The menu after I choose 2"
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What does it say or show now?
+      description: Paste the text or add a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What would be clearer?
+      description: Write the words you would use, or describe or sketch the layout.
+    validations:
+      required: true
+  - type: checkboxes
+    id: private
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed anything private from what I pasted
+          required: true

@@ -1,0 +1,29 @@
+name: Feature idea
+description: Something gitship should do
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do?
+      description: Tell us the situation, not only the feature.
+      placeholder: "I wanted to ..."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should gitship do?
+    validations:
+      required: true
+  - type: dropdown
+    id: help
+    attributes:
+      label: Could you help build it?
+      options:
+        - "Yes"
+        - Maybe, with some guidance
+        - "No"
+    validations:
+      required: true

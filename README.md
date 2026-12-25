@@ -59,9 +59,14 @@ Every version is kept as its own [release](../../releases). Each one lists what 
 
 Each version is tested with automatic checks (1.2.0: 129 pass). It has not been run on Windows or against the real GitHub yet. If something does not behave as the guide says, open an issue and paste what gitship printed. The manual Windows checklist is in [docs/TESTING.md](docs/TESTING.md).
 
+## Contributing
+
+Help is welcome and you do not need to know git well. You can tell us what happened on your computer, suggest a clearer screen or wording, ask for a feature, or fix something. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or [open an issue](../../issues/new/choose) and pick the form that fits.
+
 ## Learn more
 
 - [How it works](docs/HOW-IT-WORKS.md)
+- [Contributing](CONTRIBUTING.md)
 - [Testing](docs/TESTING.md)
 - [Changelog](gitship/CHANGELOG.md)
 - [License](LICENSE) (MIT)
