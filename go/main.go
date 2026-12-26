@@ -33,6 +33,8 @@ func showHelp() {
 var notYet = "menu learn install doctor setup save start finish sync undo check release report settings"
 
 func main() {
+	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
+	os.Unsetenv("PWD")
 	command, path := "help", "."
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {

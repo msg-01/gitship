@@ -30,6 +30,7 @@ git switch -qc fix/thing; save; same "separate copy not sent yet" $T/up status
 for i in 1 2 3; do git tag v1.0.$i; done; same "only three versions listed" $T/up status
 printf '{ "branch": "trunk" }' > .gitship.json; same "other main branch, no type" $T/up status
 same "help" $T/plain help
+ln -s $T/local $T/link; same "through a linked folder (macOS temporary folders are links)" $T/link status
 echo "--- run from another folder with -Path"
 (cd $T/plain && "$PW" -NoProfile -File $PS status -Path $T/up 2>&1 </dev/null | grep '^gh ' | head -1 | sed 's/^/PowerShell: /'); (cd $T/plain && $GOBIN status -Path $T/up | grep '^gh ' | head -1 | sed 's/^/Go:         /')
 printf 'not json' > $T/up/.gitship.json; (cd $T/up && $GOBIN status >/dev/null 2>&1) && { fail=$((fail+1)); echo "DIFF broken config accepted"; } || { pass=$((pass+1)); echo "SAME broken config is refused"; }
