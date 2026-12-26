@@ -60,5 +60,38 @@ made "typed yes" node 'y\n'
 made "typed no writes nothing" node 'n\n'
 made "no input at all" node ''
 made "run twice over its own files" configured '' -Yes
+echo "--- setup: screen, GitHub calls, history and files must match"
+mkdir -p $T/fake; cp $HERE/../gitship/tests/bin/gh $T/fake/gh; chmod +x $T/fake/gh
+up() {  # name, function that fills the folder, typed input, arguments
+  local name=$1 prep=$2 typed=$3; shift 3
+  local v rc
+  for v in ps go; do
+    rm -rf $T/w; mkdir -p $T/w/proj $T/w/gh; (cd $T/w/proj && $prep >/dev/null 2>&1)
+    local run=("$PW" -NoProfile -File $PS); [ $v = go ] && run=($GOBIN)
+    (cd $T/w/proj && printf "$typed" | env -u GIT_AUTHOR_NAME -u GIT_AUTHOR_EMAIL -u GIT_COMMITTER_NAME -u GIT_COMMITTER_EMAIL GS_TEST_DIR=$T/w/gh PATH=$T/fake:$PATH "${run[@]}" setup "$@" >$T/out 2>/dev/null); rc=$?
+    { cat $T/out; echo "exit $rc"
+      [ -f $T/w/gh/gh.log ] && python3 -c 'import sys,json
+for l in open(sys.argv[1]): print("  stdin:", json.dumps(json.loads(l[9:]), sort_keys=True)) if l.startswith("  stdin: ") else print(l, end="")' $T/w/gh/gh.log
+      git -C $T/w/proj log --format='%an <%ae> %s' 2>/dev/null; git -C $T/w/proj ls-files 2>/dev/null; git -C $T/w/gh/remote.git log --format=%s main 2>/dev/null; } > $T/setup.$v
+  done
+  if cmp -s $T/setup.ps $T/setup.go; then pass=$((pass+1)); echo "SAME setup: $name"
+  else fail=$((fail+1)); echo "DIFF setup: $name"; diff $T/setup.ps $T/setup.go | head -8; note "setup: $name $(diff $T/setup.ps $T/setup.go)"; fi
+}
+gkey() { printf 'AIza%035d' 7; }
+secret() { echo "key = \"$(gkey)\"" > a.txt; echo x > .env.local; echo x > .env.example; echo x > id_rsa; }
+utf16() { python3 -c 'import sys; open("notes.txt","w",encoding="utf-16").write("k = " + sys.argv[1])' "$(gkey)"; }
+download() { echo x > tool.zip; }
+allowedf() { echo x > tool.zip; echo "$(gkey)" > sample.txt; printf '{"allow":["*.zip","sample.*"]}' > .gitship.json; }
+onremote() { git init -q -b main . && git init -q --bare ../r.git && git remote add origin ../r.git && echo x > f && git add f && git -c user.name=a -c user.email=a@example.invalid commit -qm first; }
+up "public with -Yes" gomod '' -Yes
+up "private with a given name" node '' -Yes -Private -Name my-app
+up "typed name and private" python_ 'y\ncool\n2\ny\n'
+up "typed no creates nothing" plainversion 'y\n\n1\nn\n'
+up "a number not on the list" empty 'y\n\n9\n'
+up "secrets are refused and not printed" secret '' -Yes
+up "a key in a UTF-16 file is refused" utf16 '' -Yes
+up "a download is refused" download '' -Yes
+up "the allow list" allowedf '' -Yes
+up "repository already on GitHub" onremote '' -Yes
 if diff -r $HERE/templates $HERE/../gitship/templates >/dev/null; then pass=$((pass+1)); echo "SAME templates"; else fail=$((fail+1)); echo "DIFF templates"; fi
 rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]

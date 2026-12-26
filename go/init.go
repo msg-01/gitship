@@ -93,7 +93,7 @@ func repairIgnore(root string) error {
 	return os.WriteFile(path, []byte(brokenIgnore.ReplaceAllString(old, "${1}${2}")), 0o644)
 }
 
-func initProject(root string) error {
+func initProject(root string, quiet bool) error {
 	c, existing, err := loadConfig(root)
 	if err != nil {
 		return err
@@ -208,6 +208,8 @@ func initProject(root string) error {
 	if haveFlows {
 		paint("93", "!!  Your own workflows were kept. Branch rules wait for the job names listed under \"requiredChecks\" in .gitship.json - add yours there (or leave it empty).")
 	}
-	paint("92", "\nNext:  gitship setup      (creates the GitHub repository)")
+	if !quiet {
+		paint("92", "\nNext:  gitship setup      (creates the GitHub repository)")
+	}
 	return nil
 }

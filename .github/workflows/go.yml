@@ -21,9 +21,9 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Vet and build
+      - name: Vet, test and build
         shell: bash
-        run: cd go && go vet ./... && go build -o ../gitship-go.exe .
+        run: cd go && go vet ./... && go test ./... && go build -o ../gitship-go.exe .
       - name: Same screens and files as the PowerShell version
         if: runner.os != 'Windows'
         run: bash go/parity.sh "$PWD/gitship-go.exe" pwsh
