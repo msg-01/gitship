@@ -7,13 +7,16 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t
 export GIT_AUTHOR_DATE='2025-01-01T12:00:00Z' GIT_COMMITTER_DATE='2025-01-01T12:00:00Z'
 mkdir -p $HOME $T/bin; printf '#!/bin/sh\necho "gh $* (in $(basename "$PWD"))"\n' > $T/bin/gh; chmod +x $T/bin/gh; export PATH=$T/bin:$PATH
 pass=0; fail=0
+# on GitHub, also put each difference where it can be read without opening the log
+note() { [ -z "${GITHUB_ACTIONS:-}" ] || { local m; m=$(printf '%s' "$1" | head -12 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}'); echo "::error::$m"; }; }
 same() {  # name, folder to run in, arguments
   local name=$1 dir=$2; shift 2
   local a ra b rb
   a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
   b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
   a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
-  if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; fi
+  if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; note "$name (exit $ra/$rb)
+$(diff <(echo "$a") <(echo "$b"))"; fi
 }
 repo() { git init -q -b main $T/$1 && cd $T/$1; }
 save() { echo "$RANDOM" >> ${1:-file.txt} && git add -A && git commit -qm "${2:-save}"; }
@@ -38,7 +41,7 @@ made() {  # name, function that fills the folder, typed input, arguments
   a=$(cd $T/ps/proj && printf "$typed" | "$PW" -NoProfile -File $PS init "$@" 2>/dev/null); ra=$?
   b=$(cd $T/go/proj && printf "$typed" | $GOBIN init "$@" 2>/dev/null); rb=$?
   if [ "$a" = "$b" ] && [ $ra = $rb ] && diff -r $T/ps/proj $T/go/proj >/dev/null; then pass=$((pass+1)); echo "SAME init: $name"
-  else fail=$((fail+1)); echo "DIFF init: $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; diff -r $T/ps/proj $T/go/proj | head -8; fi
+  else fail=$((fail+1)); echo "DIFF init: $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; diff -r $T/ps/proj $T/go/proj | head -8; note "init: $name $ra/$rb $(diff <(echo "$a") <(echo "$b"); diff -r $T/ps/proj $T/go/proj)"; fi
 }
 empty() { :; }
 gomod() { echo 'module x' > go.mod; mkdir -p cmd vendor; echo 'const version = "1.2.3"' > cmd/v.go; echo 'const version = "9.9.9"' > a_test.go; echo 'var version = "4.5.6"' > z.go; echo 'const version = "7.7.7"' > vendor/v.go; }
