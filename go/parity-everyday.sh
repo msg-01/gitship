@@ -3,6 +3,7 @@
 # the same screen, GitHub calls, history and files.   usage: parity-everyday.sh <go binary> [pwsh]
 GOBIN=$1; PW=${2:-pwsh}; HERE=$(cd "$(dirname "$0")" && pwd); PS=$HERE/../gitship/gitship.ps1
 T=$(mktemp -d); export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null NO_COLOR=1
+export GOCACHE=${GOCACHE:-$T/gocache} GOTOOLCHAIN=local
 export GIT_AUTHOR_DATE='2025-01-01T12:00:00Z' GIT_COMMITTER_DATE='2025-01-01T12:00:00Z'
 mkdir -p $HOME $T/fake; cp $HERE/../gitship/tests/bin/gh $T/fake/gh; chmod +x $T/fake/gh
 pass=0; fail=0
@@ -27,17 +28,19 @@ run() {  # name, preparation, typed input, command and arguments
   local v rc
   for v in ps go; do
     unset GS_FAKE_CHECKS; rm -rf $T/w; mkdir -p $T/w/proj $T/w/gh; cd $T/w/proj
-    printf 'module x\n' > go.mod; printf 'package main\nconst version = "1.0.0"\nfunc main() {}\n' > main.go
+    printf 'module x\n' > go.mod; printf 'package main\n\nconst version = "1.0.0"\n\nfunc main() {}\n' > main.go
     ps_ setup -Yes; $prep >/dev/null 2>&1
     local cmd=("$PW" -NoProfile -File $PS); [ $v = go ] && cmd=($GOBIN)
     printf "$typed" | env_ "${cmd[@]}" "$@" > $T/out 2>/dev/null; rc=$?
     { sed -E 's/gitship [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5}/gitship TIME/' $T/out; echo "exit $rc"; echo "branch $(git branch --show-current)"
-      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; } > $T/day.$v
+      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; } > $T/day.$v
     cd $T
   done
+  case "$name" in *disagree*) sort -o $T/day.ps $T/day.ps; sort -o $T/day.go $T/day.go;; esac  # PowerShell lists them in no fixed order
   if cmp -s $T/day.ps $T/day.go; then pass=$((pass+1)); echo "SAME $name | $(grep -E '^ERROR|^Done|^Started|  ok  |reversed|undone|put aside|are back|Nothing|no unsaved|already exists' $T/day.ps | head -1 | cut -c1-60)"
   else fail=$((fail+1)); echo "DIFF $name"; diff $T/day.ps $T/day.go | head -8; note "$name $(diff $T/day.ps $T/day.go)"; fi
 }
+if [ "${ONLY:-}" != release ]; then
 run "save with a message" edit '' save 'fix: a thing' -Yes
 run "save asks what kind" edit 'did a thing\n2\n' save
 run "save without words is refused" edit '' save -Yes
@@ -57,4 +60,34 @@ run "undo last, not sent" unsent 'y\n' undo last
 run "undo last, on GitHub" sent '' undo last -Yes
 run "undo refuses a published version" tagged '' undo last -Yes
 run "undo asks, nothing chosen" edit '\n' undo
+fi
+# more things a project can be doing before a release
+keep() { git add -A; git commit -qm "$1"; git push -q; }
+setting() { python3 -c 'import json,sys; c=json.load(open(".gitship.json")); c[sys.argv[1]]=json.loads(sys.argv[2]); json.dump(c,open(".gitship.json","w"))' "$1" "$2"; keep config; }
+released() { ps_ release minor -Yes; echo "// later" >> main.go; keep 'fix: later'; }
+section() { printf '# Changelog\n\n## 1.0.0\n- first\n' > CHANGELOG.md; keep notes; }
+badcheck() { setting checks '["go-fmt","exit 3"]'; }
+after() { setting afterRelease '"echo {tag} {version} > after.txt"'; }
+other() { printf '2.0.0\n' > VERSION; setting versionFiles '[{"path":"main.go","pattern":"version = \"(\\d+\\.\\d+\\.\\d+)\""},{"path":"VERSION","pattern":"(\\d+\\.\\d+\\.\\d+)"}]'; }
+behind() { git clone -q ../gh/remote.git ../other && (cd ../other && echo far > far.txt && git add -A && git -c user.name=o -c user.email=o@example.invalid commit -qm theirs && git push -q); }
+taken() { git tag v1.1.0; }
+touched() { echo "// x" >> main.go; }
+run "release minor" clean '' release minor -Yes
+run "release patch after a version" released '' release patch -Yes
+run "release major" clean '' release major -Yes
+run "release the current version" section '' release current -Yes
+run "release current without notes" clean '' release current -Yes
+run "release practice run" clean '' release minor -DryRun
+run "release asks the kind" clean '2\ny\n' release
+run "release answered no" clean 'n\n' release minor
+run "release with no kind and -Yes" clean '' release -Yes
+run "release from a side branch" branch '' release minor -Yes
+run "release with unsaved work" touched '' release minor -Yes
+run "release when GitHub is ahead" behind '' release minor -Yes
+run "release when the tag exists" taken '' release minor -Yes
+run "release stops at a failing check" badcheck '' release minor -Yes
+run "release runs the command after" after '' release minor -Yes
+run "release when version files disagree" other '' release minor -Yes
+run "check passes" clean '' check
+run "check fails" badcheck '' check
 cd /; rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]

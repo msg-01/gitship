@@ -30,7 +30,7 @@ func showHelp() {
 }
 
 // Commands the PowerShell version has that are not written here yet.
-var notYet = "menu learn install doctor check release report settings"
+var notYet = "menu learn install doctor report settings"
 
 func main() {
 	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
@@ -39,6 +39,8 @@ func main() {
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
 		switch a := strings.ToLower(args[i]); {
+		case a == "-dryrun":
+			dryRun = true
 		case a == "-private":
 			private = true
 		case a == "-name" && i+1 < len(args):
@@ -79,6 +81,10 @@ func main() {
 		err = finish(findRoot(path))
 	case command == "undo":
 		err = undo(findRoot(path))
+	case command == "release":
+		err = release(findRoot(path))
+	case command == "check":
+		err = check(findRoot(path))
 	case strings.Contains(" "+notYet+" ", " "+command+" "):
 		err = fmt.Errorf("\"%s\" is not in the Go version yet. Use the PowerShell gitship for it.", command)
 	default:
