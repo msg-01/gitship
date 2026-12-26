@@ -1,0 +1,23 @@
+# Created by gitship. Runs when a version tag is pushed (gitship release does that for you).
+# The work is in .github/gitship-release.py so you can read and change it.
+name: Release
+
+on:
+  push:
+    tags: ['__TAG_GLOB__']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check, build and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/gitship-release.py

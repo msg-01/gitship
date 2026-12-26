@@ -1,0 +1,38 @@
+name: Go version
+
+on:
+  push:
+    branches: [go]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Vet and build
+        shell: bash
+        run: cd go && go vet ./... && go build -o ../gitship-go.exe .
+      - name: Same screens and files as the PowerShell version
+        if: runner.os != 'Windows'
+        run: bash go/parity.sh "$PWD/gitship-go.exe" pwsh
+      - name: Try it on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir sample && cd sample && echo 'module x' > go.mod
+          ../gitship-go.exe help
+          ../gitship-go.exe init -Yes
+          ../gitship-go.exe status
+          test -f .github/workflows/ci.yml && grep -qx '/sample' .gitignore

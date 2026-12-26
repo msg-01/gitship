@@ -1,0 +1,60 @@
+#!/bin/bash
+# Runs the Go and PowerShell versions on the same sample projects and requires identical screens.
+#   usage: parity.sh <go binary> [pwsh]
+GOBIN=$1; PW=${2:-pwsh}; HERE=$(cd "$(dirname "$0")" && pwd); PS=$HERE/../gitship/gitship.ps1
+T=$(mktemp -d); export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null NO_COLOR=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
+export GIT_AUTHOR_DATE='2025-01-01T12:00:00Z' GIT_COMMITTER_DATE='2025-01-01T12:00:00Z'
+mkdir -p $HOME $T/bin; printf '#!/bin/sh\necho "gh $* (in $(basename "$PWD"))"\n' > $T/bin/gh; chmod +x $T/bin/gh; export PATH=$T/bin:$PATH
+pass=0; fail=0
+same() {  # name, folder to run in, arguments
+  local name=$1 dir=$2; shift 2
+  local a ra b rb
+  a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
+  b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
+  a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
+  if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; fi
+}
+repo() { git init -q -b main $T/$1 && cd $T/$1; }
+save() { echo "$RANDOM" >> ${1:-file.txt} && git add -A && git commit -qm "${2:-save}"; }
+mkdir $T/plain; same "plain folder" $T/plain status
+repo empty; same "repository with no saves" $T/empty status
+repo local; save; save a.txt second; echo x >> file.txt; mkdir sub; touch sub/one sub/two; same "saves, no GitHub, changed files" $T/local status
+mkdir -p $T/local/sub; same "from a subfolder" $T/local/sub status
+git init -q --bare $T/r.git; repo up; save; git tag v1.0.0; git remote add origin $T/r.git; git push -qu origin main; same "on GitHub, all sent" $T/up status
+printf '\357\273\277{ "type": "node", "branch": "main" }\n' > .gitship.json; save; save; same "unsent saves, config with byte order mark" $T/up status
+git switch -qc fix/thing; save; same "separate copy not sent yet" $T/up status
+for i in 1 2 3; do git tag v1.0.$i; done; same "only three versions listed" $T/up status
+printf '{ "branch": "trunk" }' > .gitship.json; same "other main branch, no type" $T/up status
+same "help" $T/plain help
+echo "--- run from another folder with -Path"
+(cd $T/plain && "$PW" -NoProfile -File $PS status -Path $T/up 2>&1 </dev/null | grep '^gh ' | head -1 | sed 's/^/PowerShell: /'); (cd $T/plain && $GOBIN status -Path $T/up | grep '^gh ' | head -1 | sed 's/^/Go:         /')
+printf 'not json' > $T/up/.gitship.json; (cd $T/up && $GOBIN status >/dev/null 2>&1) && { fail=$((fail+1)); echo "DIFF broken config accepted"; } || { pass=$((pass+1)); echo "SAME broken config is refused"; }
+echo "--- init: the screen and every file must match"
+made() {  # name, function that fills the folder, typed input, arguments
+  local name=$1 setup=$2 typed=$3; shift 3
+  local a ra b rb v
+  for v in ps go; do rm -rf $T/$v; mkdir -p $T/$v/proj; (cd $T/$v/proj && $setup); done
+  a=$(cd $T/ps/proj && printf "$typed" | "$PW" -NoProfile -File $PS init "$@" 2>/dev/null); ra=$?
+  b=$(cd $T/go/proj && printf "$typed" | $GOBIN init "$@" 2>/dev/null); rb=$?
+  if [ "$a" = "$b" ] && [ $ra = $rb ] && diff -r $T/ps/proj $T/go/proj >/dev/null; then pass=$((pass+1)); echo "SAME init: $name"
+  else fail=$((fail+1)); echo "DIFF init: $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; diff -r $T/ps/proj $T/go/proj | head -8; fi
+}
+empty() { :; }
+gomod() { echo 'module x' > go.mod; mkdir -p cmd vendor; echo 'const version = "1.2.3"' > cmd/v.go; echo 'const version = "9.9.9"' > a_test.go; echo 'var version = "4.5.6"' > z.go; echo 'const version = "7.7.7"' > vendor/v.go; }
+node() { echo '{"version":"0.1.0","scripts":{"lint":"x","test":"jest","build":"y"}}' > package.json; echo '{}' > package-lock.json; }
+nodeplain() { printf '\357\273\277{"scripts":{"test":"echo \\"Error: no test specified\\""}}' > package.json; }
+python_() { printf '[project]\nversion = "2.0.1"\n' > pyproject.toml; mkdir tests; touch tests/test_a.py; }
+script() { echo "const VERSION = '3.1.4';" > Code.gs; touch .clasp.json; }
+plainversion() { echo '5.6.7' > VERSION; }
+lived() { printf '*.pem\r\nbuild/\r\n\r\n' > .gitignore; echo hi > Readme.txt; mkdir -p .github/workflows; echo x > .github/workflows/release-mine.yml; }
+configured() { printf '{"type":"node","branch":"trunk","tagPrefix":"rel-","changelog":false,"checks":"npm test"}' > .gitship.json; }
+badconfig() { printf '{"versionFiles":[{"path":"a","pattern":"no-group"}]}' > .gitship.json; }
+broken() { echo 'module x' > go.mod; printf '# go\n*.test\n/\nproj\n' > .gitignore; }
+for s in broken empty gomod node nodeplain python_ script plainversion lived configured badconfig; do made $s $s '' -Yes; done
+made "typed yes" node 'y\n'
+made "typed no writes nothing" node 'n\n'
+made "no input at all" node ''
+made "run twice over its own files" configured '' -Yes
+if diff -r $HERE/templates $HERE/../gitship/templates >/dev/null; then pass=$((pass+1)); echo "SAME templates"; else fail=$((fail+1)); echo "DIFF templates"; fi
+rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]

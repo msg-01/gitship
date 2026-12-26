@@ -1,0 +1,41 @@
+# Created by gitship. Runs on every push to __BRANCH__ and on every pull request.
+# Google Apps Script has no test runner here, so this checks what can break silently: JSON, syntax, conflict markers.
+name: CI
+
+on:
+  push:
+    branches: [__BRANCH__]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifest files are valid JSON
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            if ! python3 -m json.tool "$f" > /dev/null; then echo "Not valid JSON: $f"; status=1; fi
+          done < <(find . \( -name appsscript.json -o -name .clasp.json \) -not -path './node_modules/*' -print0)
+          exit $status
+      - name: Script files have no syntax errors
+        run: |
+          status=0
+          while IFS= read -r -d '' f; do
+            cp "$f" "$RUNNER_TEMP/check.js"
+            if ! node --check "$RUNNER_TEMP/check.js"; then echo "Syntax error in $f"; status=1; fi
+          done < <(find . -name '*.gs' -not -path './node_modules/*' -print0)
+          exit $status
+      - name: No leftover merge-conflict markers
+        run: |
+          if grep -rIn --exclude-dir=.git --exclude-dir=node_modules -E '^(<<<<<<<|>>>>>>>) ' .; then exit 1; fi
