@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+Two fixes. Please update.
+- **Go projects could leave source code off GitHub.** `init` wrote the project's name on its own line in `.gitignore`, so git ignored folders such as `cmd/<name>`. `save` and `init` now repair that line in existing projects and tell you.
+- **Commands run from another folder could look at the wrong repository** (`-Path`, or a project picked in the menu). `setup` could apply its settings and branch rules to that other repository; `status` and `release` could show its information.
+- 189 automatic checks.
+
 ## 1.3.0
 Easier to read, safer, and ready for bug reports.
 - **A menu that adapts.** Choices are grouped (Every day, Versions, This project) and only what fits the project is shown: before it is on GitHub you see the first step and More. **M** shows every choice, **R** copies a report, **S** opens Settings. Every number keeps the meaning it had in 1.2.0, and the suggested step is marked.

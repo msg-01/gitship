@@ -49,14 +49,15 @@ The full guide is in [gitship/README.md](gitship/README.md).
 
 Every version is kept as its own [release](../../releases). Each one lists what it improves on and what its known limits are.
 
-- **1.3.0** (latest): a menu that adapts to your project, a settings screen, a run log and `gitship report` for bug reports, and two more safety rules
+- **1.3.1** (latest): fixes Go projects leaving `cmd/<name>` source off GitHub, and commands run from another folder looking at the wrong repository. Please update.
+- **1.3.0**: a menu that adapts to your project, a settings screen, a run log and `gitship report` for bug reports, and two more safety rules
 - **1.2.0**: asks which project first, can start a brand-new project, Desktop icon
 - **1.1.0**: guided menu, plain-language wording, everyday commands
 - **1.0.0**: the first release
 
 ## Where it stands
 
-Each version is tested with automatic checks (1.3.0: 181 pass; what each one checks is explained in plain words in [docs/WHAT-THE-TESTS-CHECK.md](docs/WHAT-THE-TESTS-CHECK.md)). It has not been run on Windows or against the real GitHub yet. If something does not behave as the guide says, open an issue and paste what gitship printed. The manual Windows checklist is in [docs/TESTING.md](docs/TESTING.md).
+Each version is tested with automatic checks (1.3.1: 189 pass; what each one checks is explained in plain words in [docs/WHAT-THE-TESTS-CHECK.md](docs/WHAT-THE-TESTS-CHECK.md)). It has not been run on Windows or against the real GitHub yet. If something does not behave as the guide says, open an issue and paste what gitship printed. The manual Windows checklist is in [docs/TESTING.md](docs/TESTING.md).
 
 ## Contributing
 

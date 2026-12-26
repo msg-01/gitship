@@ -244,7 +244,7 @@ On macOS/Linux use PowerShell 7: `pwsh gitship.ps1`.
 
 ## 10. What has been tested - and what has not
 
-Tested (181 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
+Tested (189 automatic checks in `tests/run.sh`, plus the workflows checked with `actionlint`): finding the project type and creating
 the files for Go, Node, Python, Apps Script, VERSION-file and tag-only projects; setting up against a stand-in for GitHub (the real
 GitHub CLI's options were checked against its own help); save, start, finish (including GitHub's checks failing), sync, undo (all
 three kinds), the menu and the which-project question (pasted paths, quoted paths, recent projects, a missing folder, a brand-new project, a folder inside a project, switching project, wrong numbers, input ending), the plain-language questions, every refusal

@@ -1,4 +1,4 @@
-# How gitship works (technical reference, v1.3.0)
+# How gitship works (technical reference, v1.3.1)
 
 ## Files
 ```

@@ -1,6 +1,6 @@
 # What the automatic checks do
 
-gitship comes with **181 automatic checks** (`gitship/tests/run.sh`). This page explains, in plain words, what they are, how they work, and what each one checks. It was written from a real run of version 1.3.0; 52 of the checks are new in that version and are marked **(new)**.
+gitship comes with **189 automatic checks** (`gitship/tests/run.sh`). This page explains, in plain words, what they are, how they work, and what each one checks. It was written from a real run of version 1.3.0; 52 of the checks are new in that version and are marked **(new)**.
 
 ## The idea
 
@@ -36,7 +36,8 @@ A check is one sentence that must be true. For example: *"setup refuses a Stripe
 | K | It asks which project | 14 |
 | L | The run log and the report (new in 1.3.0) | 12 |
 | M | The settings screen (new in 1.3.0) | 27 |
-| | **Total** | **181** |
+| N | Fixes in 1.3.1 | 8 |
+| | **Total** | **189** |
 
 ### A. It looks at a project and sets it up
 
@@ -303,3 +304,8 @@ ok "what must be true, in plain words" "a command that succeeds when it is true"
 ```
 
 Put it in the section it belongs to, make sure it can fail (break the code on purpose and watch it go red), and add a line for it to the list on this page. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+### N. Fixes in 1.3.1
+
+- A Go project's name is ignored only at the top, so `cmd/<name>` source reaches GitHub. `save` and `init` repair the line an older version wrote, and leave other lines alone.
+- `setup` and `status` run from another folder ask GitHub about the project's own folder.

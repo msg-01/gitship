@@ -1,6 +1,6 @@
 # Testing gitship
 
-## Automatic tests: `gitship/tests/run.sh`  (181 checks, all passing at v1.3.0)
+## Automatic tests: `gitship/tests/run.sh`  (189 checks, all passing at v1.3.1)
 A plain-words explanation of every check is in [WHAT-THE-TESTS-CHECK.md](WHAT-THE-TESTS-CHECK.md).
 Needs: bash, git, go (Go projects are part of the scenarios), node + npm, python3, PowerShell 7 (`pwsh`). Optional: `actionlint`
 (`ACTIONLINT=/path/to/actionlint`) to validate every generated workflow.

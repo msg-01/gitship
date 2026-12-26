@@ -382,5 +382,23 @@ ok "the menu offers Settings once the project is on GitHub" "has 'Settings - cha
 gsi 's\n0\n\n0\n' -Path $P > $T/m13.out 2>&1; ok "menu: S opens the settings" "has '=== Settings for' $T/m13.out"
 gs help > $T/m14.out 2>&1; ok "help lists the settings command" "has 'gitship settings' $T/m14.out"
 
+echo "##### N. 1.3.1 fixes"
+hidden(){ mkdir -p $P/cmd/go; echo 'package main' > $P/cmd/go/main.go; }
+mk_go; gs init -Yes > /dev/null 2>&1; g init -q -b main; hidden
+ok "go: the project name is ignored only at the top of the project" "has '^/go\$' $P/.gitignore && ! has '^/\$' $P/.gitignore"
+ok "go: the source in cmd/<name> is not hidden from git" "! g check-ignore -q cmd/go/main.go"
+mk_go; gs setup -Yes > /dev/null 2>&1; printf '*.test\n/\ngo\n' > $P/.gitignore; g commit -qam old; hidden
+gs save 'fix: bring the source back' -Yes > $T/n2.out 2>&1
+ok "save repairs the old line, says so, and saves the hidden source" "has '^/go\$' $P/.gitignore && has 'Fixed .gitignore' $T/n2.out && g ls-files --error-unmatch cmd/go/main.go >/dev/null"
+mk_go; printf '*.test\r\n/\r\ngo\r\n' > $P/.gitignore; gs init -Yes > /dev/null 2>&1
+ok "init repairs the old line in a file with Windows line endings" "has '^/go' $P/.gitignore"
+mk_go; printf 'a\n/\nb\n' > $P/.gitignore; gs init -Yes > /dev/null 2>&1
+ok "a slash line that gitship did not write is left alone" "[ \"\$(head -3 $P/.gitignore | tr '\n' ,)\" = 'a,/,b,' ]"
+mk_go; rm -f $T/gh.dirs; gsc '' setup -Yes -Path $P > /dev/null 2>&1
+ok "setup run from another folder reads the project's own repository" "has '/go | repo view' $T/gh.dirs"
+gsc '' status -Path $P > /dev/null 2>&1
+ok "status run from another folder asks about the project" "has '/go | run list' $T/gh.dirs && has '/go | release list' $T/gh.dirs"
+ok "no folder-dependent GitHub look-up is made from the wrong place" "! grep -qE '& gh (repo view|run list|release list)' $GS/gitship.ps1"
+
 echo; echo "RESULT: $pass passed, $fail failed"
 [ $fail -eq 0 ]

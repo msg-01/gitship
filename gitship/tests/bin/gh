@@ -4,6 +4,7 @@ T=${GS_TEST_DIR:-/tmp/gitship-test}
 LOG=$T/gh.log
 args="$*"
 echo "gh $args" >> "$LOG"
+echo "$(pwd -P) | $args" >> "$T/gh.dirs"
 if [[ " $args " == *" --input - "* ]]; then echo "  stdin: $(cat)" >> "$LOG"; fi
 case "$1 $2" in
   "auth status") exit 0 ;;

@@ -36,7 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$script:Version = '1.3.0'
+$script:Version = '1.3.1'
 $script:Kind = $Kind
 $script:Message = $Message
 $script:Name = $Name
@@ -142,7 +142,7 @@ function RootHas($name) { return (Test-Path (Join-Path $script:Root $name)) }
 $script:Types = @(
     @{
         id = 'go'; name = 'Go'; ci = 'ci-go.yml'; dependabot = 'gomod'
-        ignore = { @('# go', '/dist/', '*.exe', '*.test', '/' + (Split-Path -Leaf $script:Root)) }
+        ignore = { @('# go', '/dist/', '*.exe', '*.test', ('/' + (Split-Path -Leaf $script:Root))) }
         detect = { RootHas 'go.mod' }
         fill = { param($cfg)
             $pat = '(?m)^\s*(?:const|var)\s+version\s*=\s*"(\d+\.\d+\.\d+)"'
@@ -240,6 +240,12 @@ function GitOut {
     if ($LASTEXITCODE -ne 0) { LogStep ('git ' + ($args -join ' ')) $LASTEXITCODE; Fail ('git ' + ($args -join ' ') + ' failed') }
     if ($null -eq $out) { return '' }
     return (($out | Out-String).Trim())
+}
+
+# gh works out which repository is meant from the current folder, so these questions are asked in the project folder.
+function GhHere {
+    Push-Location -LiteralPath $script:Root
+    try { & gh @args } finally { Pop-Location }
 }
 
 function TryGh($what) {
@@ -620,6 +626,18 @@ function CiTemplateFor($type) {
     return 'ci-generic.yml'
 }
 
+# 1.0.0 to 1.3.0 wrote "/" and the folder name on two lines, which hid every file or folder with that name
+# (such as cmd/<name>). Only that exact pair, straight after "*.test", is joined back into one line.
+function RepairIgnore {
+    $p = Join-Path $script:Root '.gitignore'
+    if (-not (Test-Path -LiteralPath $p)) { return }
+    $old = ReadText $p
+    $new = [regex]::Replace($old, '(?m)^(\*\.test\r?\n/)\r?\n(?=[^#!\r\n])', '$1')
+    if ($new -ceq $old) { return }
+    WriteText $p $new
+    Warn 'Fixed .gitignore: an older gitship hid every file or folder named like your project. Your next save includes them.'
+}
+
 function DoInit([bool]$quiet) {
     $cfg = LoadConfig
     $fresh = $false
@@ -654,6 +672,7 @@ function DoInit([bool]$quiet) {
     $glob = $cfg.tagPrefix + '*'
     $branch = $cfg.branch
 
+    RepairIgnore
     if (Test-Path (Join-Path $script:Root '.gitignore')) {
         $existing = (ReadText (Join-Path $script:Root '.gitignore')) -split "`r?`n"
         $missing = @($script:SecretIgnore | Where-Object { $existing -notcontains $_ })
@@ -790,7 +809,7 @@ function DoSetup {
         RunGit push -u origin $cfg.branch
     }
 
-    $slug = (& gh repo view --json nameWithOwner --jq .nameWithOwner | Out-String).Trim()
+    $slug = (GhHere repo view --json nameWithOwner --jq .nameWithOwner | Out-String).Trim()
     RepoSettings $slug $cfg
 
     Write-Host ''
@@ -917,7 +936,7 @@ function DoRelease {
     Write-Host ''
     Write-Host ($tag + ' is on GitHub. GitHub now builds and publishes the release by itself (a few minutes).') -ForegroundColor Green
     if (Have 'gh') {
-        $url = (& gh repo view --json url --jq .url | Out-String).Trim()
+        $url = (GhHere repo view --json url --jq .url | Out-String).Trim()
         if ($url) { Write-Host ('  Watch it: ' + $url + '/actions') }
     }
 }
@@ -1136,6 +1155,7 @@ function NeedProject {
 function DoSave {
     NeedProject
     $cfg = NeedConfig
+    RepairIgnore
     $files = @(ChangedFiles)
     $hadChanges = ($files.Count -gt 0)
     if ($hadChanges) {
@@ -1466,9 +1486,9 @@ function DoStatus {
     }
     if ((Have 'gh') -and $st.remote) {
         Step 'GitHub: latest check runs'
-        & gh run list --limit 5
+        GhHere run list --limit 5
         Step 'GitHub: published releases'
-        & gh release list --limit 3
+        GhHere release list --limit 3
     }
 }
 
