@@ -1,0 +1,25 @@
+name: Release
+
+# Pushing a version tag builds the download zip and publishes the release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build the zip and publish the release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "Version = '$version'" gitship/gitship.ps1 || { echo "The tag does not match the tool's version."; exit 1; }
+          git archive --format=zip --prefix=gitship/ -o "gitship-$version.zip" HEAD:gitship
+          gh release create "$GITHUB_REF_NAME" "gitship-$version.zip" --verify-tag --latest \
+            --title "gitship $version" --notes-file ".github/release-notes/$GITHUB_REF_NAME.md"
