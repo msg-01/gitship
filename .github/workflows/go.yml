@@ -1,4 +1,7 @@
-name: Go version
+name: Go
+
+# Builds the Go version of gitship on Linux, macOS and Windows and tests it. On Linux and macOS its screens,
+# files, history and GitHub calls must match the PowerShell version.
 
 on:
   push:
@@ -9,11 +12,14 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, name: Linux }
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -21,15 +27,15 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Vet, test and build
+      - name: Build
         shell: bash
         run: cd go && go vet ./... && go test ./... && go build -o ../gitship-go.exe .
-      - name: Same screens and files as the PowerShell version
+      - name: Compare
         if: runner.os != 'Windows'
         run: |
           bash go/parity.sh "$PWD/gitship-go.exe" pwsh
           bash go/parity-everyday.sh "$PWD/gitship-go.exe" pwsh
-      - name: Try it on Windows
+      - name: Windows test
         if: runner.os == 'Windows'
         shell: bash
         run: |
