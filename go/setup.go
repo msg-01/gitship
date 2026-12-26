@@ -30,7 +30,10 @@ func readLine(question string) string {
 }
 
 func prompt(question, fallback string) string {
-	if a := readLine(question + " [" + fallback + "]"); a != "" {
+	if fallback != "" {
+		question += " [" + fallback + "]"
+	}
+	if a := readLine(question); a != "" {
 		return a
 	}
 	return fallback

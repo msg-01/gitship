@@ -30,12 +30,12 @@ func showHelp() {
 }
 
 // Commands the PowerShell version has that are not written here yet.
-var notYet = "menu learn install doctor save start finish sync undo check release report settings"
+var notYet = "menu learn install doctor check release report settings"
 
 func main() {
 	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
 	os.Unsetenv("PWD")
-	command, path := "help", "."
+	command, path := "", "."
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
 		switch a := strings.ToLower(args[i]); {
@@ -49,8 +49,14 @@ func main() {
 		case a == "-path" && i+1 < len(args):
 			i++
 			path = args[i]
-		case i == 0:
+		case a == "-message" && i+1 < len(args):
+			i++
+			message = args[i]
+		case strings.HasPrefix(a, "-"):
+		case command == "":
 			command = a
+		case kindArg == "":
+			kindArg = args[i]
 		}
 	}
 	var err error
@@ -63,6 +69,16 @@ func main() {
 	case command == "setup":
 		root, _ := filepath.Abs(path)
 		err = setup(root)
+	case command == "save":
+		err = save(findRoot(path))
+	case command == "sync":
+		err = syncProject(findRoot(path))
+	case command == "start":
+		err = start(findRoot(path))
+	case command == "finish":
+		err = finish(findRoot(path))
+	case command == "undo":
+		err = undo(findRoot(path))
 	case strings.Contains(" "+notYet+" ", " "+command+" "):
 		err = fmt.Errorf("\"%s\" is not in the Go version yet. Use the PowerShell gitship for it.", command)
 	default:

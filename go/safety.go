@@ -105,9 +105,12 @@ func allowed(c config, rel string) bool {
 }
 
 // secretGuard stops when files look like they hold secrets. It never prints the secret itself.
-func secretGuard(root string, c config) error {
+func secretGuard(root string, c config, only ...string) error {
+	if len(only) == 0 {
+		only = candidateFiles(root)
+	}
 	var problems []string
-	for _, rel := range candidateFiles(root) {
+	for _, rel := range only {
 		full := filepath.Join(root, filepath.FromSlash(rel))
 		info, err := os.Stat(full)
 		if rel == ".gitship.json" || allowed(c, rel) || err != nil || info.IsDir() {
@@ -145,9 +148,12 @@ func secretGuard(root string, c config) error {
 		"\nMove them out of the project (use .gitignore, an environment variable, or Apps Script's Script Properties).\nIf a line is a harmless example, list that file under \"allow\" in .gitship.json.")
 }
 
-func downloadGuard(root string, c config) error {
+func downloadGuard(root string, c config, only ...string) error {
+	if len(only) == 0 {
+		only = candidateFiles(root)
+	}
 	var bad []string
-	for _, rel := range candidateFiles(root) {
+	for _, rel := range only {
 		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
 		if !allowed(c, rel) && err == nil && !info.IsDir() && (downloadExt.MatchString(rel) || info.Size() > 10<<20) {
 			bad = append(bad, rel)
