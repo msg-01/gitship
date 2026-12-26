@@ -217,7 +217,9 @@ func start(root string) error {
 	}
 	if hasRemote(root) {
 		step("Getting the latest main copy")
-		if quietly(root, "pull", "--ff-only", "--quiet") != nil {
+		err := quietly(root, "pull", "--ff-only", "--quiet")
+		logStep("git pull --ff-only", exitCode(err))
+		if err != nil {
 			warn("Could not update from GitHub - starting from what is on this computer.")
 		}
 	}
@@ -291,7 +293,9 @@ func finish(root string) error {
 	view.Dir = root
 	if view.Run() != nil {
 		step("Asking GitHub to add it to the main copy (a \"pull request\")")
-		if show(root, "gh", "pr", "create", "--base", c.Branch, "--title", title, "--body", body) != nil {
+		err := show(root, "gh", "pr", "create", "--base", c.Branch, "--title", title, "--body", body)
+		logStep("gh pr create", exitCode(err))
+		if err != nil {
 			return errors.New("GitHub did not accept the request. Run  gitship doctor  to check your sign-in.")
 		}
 	} else {
@@ -305,12 +309,16 @@ func finish(root string) error {
 			}
 			time.Sleep(5 * time.Second)
 		}
-		if show(root, "gh", "pr", "checks", "--watch", "--fail-fast") != nil {
+		err := show(root, "gh", "pr", "checks", "--watch", "--fail-fast")
+		logStep("gh pr checks --watch", exitCode(err))
+		if err != nil {
 			return errors.New("GitHub found a problem with the change, so it was NOT added. Open the request on GitHub to see which check failed, fix it, then  gitship save  and  gitship finish  again.")
 		}
 	}
 	step("Adding it to the main copy")
-	if show(root, "gh", "pr", "merge", "--squash", "--delete-branch") != nil {
+	err = show(root, "gh", "pr", "merge", "--squash", "--delete-branch")
+	logStep("gh pr merge --squash --delete-branch", exitCode(err))
+	if err != nil {
 		return errors.New("GitHub did not add the change (it may still be checking). Wait a minute and run  gitship finish  again.")
 	}
 	if current(root) != c.Branch {
@@ -318,9 +326,9 @@ func finish(root string) error {
 			return err
 		}
 	}
-	_ = quietly(root, "pull", "--ff-only", "--quiet")
+	logStep("git pull --ff-only", exitCode(quietly(root, "pull", "--ff-only", "--quiet")))
 	if found, _ := git(root, "branch", "--list", branch); found != "" {
-		git(root, "branch", "-D", branch)
+		logStep("git branch -D "+branch, exitCode(exec.Command("git", "-C", root, "branch", "-D", branch).Run()))
 	}
 	fmt.Println()
 	paint("92", "Done. Your change is now part of the main copy ("+c.Branch+") and this folder is back on it.")

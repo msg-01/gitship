@@ -18,7 +18,10 @@ var (
 	repoName string
 )
 
-func warn(text string) { paint("93", "!!  "+text) }
+func warn(text string) {
+	logLine("warning: " + text)
+	paint("93", "!!  "+text)
+}
 
 func readLine(question string) string {
 	fmt.Print(question + " ")
@@ -56,7 +59,9 @@ func choose(title string, options []string, fallback int) int {
 }
 
 func runGit(root string, args ...string) error {
-	if show(root, "git", append([]string{"-C", root}, args...)...) != nil {
+	err := show(root, "git", append([]string{"-C", root}, args...)...)
+	logStep("git "+strings.Join(args, " "), exitCode(err))
+	if err != nil {
 		return errors.New("git " + strings.Join(args, " ") + " failed")
 	}
 	return nil
@@ -84,7 +89,9 @@ type obj = map[string]any
 func repoSettings(slug string, c config) {
 	step("Turning on GitHub protections (security alerts, secret scanning)")
 	try := func(what string, args ...string) {
-		if show("", "gh", args...) != nil {
+		err := show("", "gh", args...)
+		logStep("gh "+strings.Join(args, " "), exitCode(err))
+		if err != nil {
 			warn("Could not set: " + what + " (your account or plan may not allow it - the rest goes on)")
 		}
 	}
@@ -93,7 +100,9 @@ func repoSettings(slug string, c config) {
 	try("Dependabot security updates", "api", "-X", "PUT", "repos/"+slug+"/automated-security-fixes")
 	try("private vulnerability reporting", "api", "-X", "PUT", "repos/"+slug+"/private-vulnerability-reporting")
 	on := obj{"status": "enabled"}
-	if ghSend(obj{"security_and_analysis": obj{"secret_scanning": on, "secret_scanning_push_protection": on}}, "api", "-X", "PATCH", "repos/"+slug, "--input", "-") != nil {
+	err := ghSend(obj{"security_and_analysis": obj{"secret_scanning": on, "secret_scanning_push_protection": on}}, "api", "-X", "PATCH", "repos/"+slug, "--input", "-")
+	logStep("gh api PATCH (secret scanning settings)", exitCode(err))
+	if err != nil {
 		warn("Could not set: secret scanning (your account or plan may not allow it - the rest goes on)")
 	}
 	step("Safety rules for the main copy (" + c.Branch + ")")
@@ -104,7 +113,9 @@ func repoSettings(slug string, c config) {
 	rules := obj{"required_status_checks": checks, "enforce_admins": false, "restrictions": nil,
 		"required_pull_request_reviews": obj{"required_approving_review_count": 0, "dismiss_stale_reviews": true},
 		"required_linear_history":       true, "allow_force_pushes": false, "allow_deletions": false, "required_conversation_resolution": true}
-	if ghSend(rules, "api", "-X", "PUT", "repos/"+slug+"/branches/"+c.Branch+"/protection", "--input", "-") != nil {
+	err = ghSend(rules, "api", "-X", "PUT", "repos/"+slug+"/branches/"+c.Branch+"/protection", "--input", "-")
+	logStep("gh api PUT (rules for the main copy)", exitCode(err))
+	if err != nil {
 		warn("Could not set the branch rules (a private repository on a free plan cannot have them - make it public or upgrade).")
 		return
 	}
@@ -121,7 +132,9 @@ func setup(root string) error {
 	step("Signing in to GitHub")
 	if exec.Command("gh", "auth", "status").Run() != nil {
 		fmt.Println("    A browser window opens - sign in there. Nothing secret is typed here.")
-		if show("", "gh", "auth", "login", "--web", "--git-protocol", "https") != nil {
+		err := show("", "gh", "auth", "login", "--web", "--git-protocol", "https")
+		logStep("gh auth login", exitCode(err))
+		if err != nil {
 			return errors.New("Sign-in did not finish.")
 		}
 	}
@@ -212,7 +225,9 @@ func setup(root string) error {
 		if c.Description != "" {
 			args = append(args, "--description", c.Description)
 		}
-		if show("", "gh", append(args, "--source", root, "--remote", "origin", "--push")...) != nil {
+		err := show("", "gh", append(args, "--source", root, "--remote", "origin", "--push")...)
+		logStep("gh repo create "+repo+" "+visibility, exitCode(err))
+		if err != nil {
 			return errors.New("GitHub could not create the repository (is the name already used?). Try:  gitship setup -Name another-name")
 		}
 	} else {

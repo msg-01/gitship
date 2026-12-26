@@ -38,3 +38,19 @@ func TestSecretGuard(t *testing.T) {
 		t.Errorf("flagged the example file or printed the key: %s", said)
 	}
 }
+
+// A report is pasted into public issues, so nothing personal may survive.
+func TestRedact(t *testing.T) {
+	t.Setenv("HOME", "/home/mona.lee")
+	t.Setenv("USERPROFILE", `C:\Users\mona.lee`)
+	t.Setenv("USERNAME", "mona.lee")
+	t.Setenv("USER", "mona.lee")
+	key := "AIza" + strings.Repeat("0", 35)
+	in := "at C:\\Users\\mona.lee\\x and /home/mona.lee/y by mona.lee mona.lee; git config user.email a@b.c\n" + key
+	out := redact(in)
+	for _, leak := range []string{"mona.lee", "a@b.c", key} {
+		if strings.Contains(out, leak) {
+			t.Errorf("%q survived: %s", leak, out)
+		}
+	}
+}

@@ -31,7 +31,8 @@ func runChecks(root string, c config) error {
 	if err := secretGuard(root, c); err != nil {
 		return err
 	}
-	paint("92", "  ok  no secrets found in the files")
+	logStep("safety scan: no secrets found", 0)
+	good("no secrets found in the files")
 	for _, check := range c.Checks {
 		if check == "" {
 			continue
@@ -45,10 +46,16 @@ func runChecks(root string, c config) error {
 				return errors.New("gofmt is not installed. Install Go from https://go.dev/dl")
 			}
 			if bad := strings.TrimSpace(string(out)); bad != "" {
+				logStep("check: go-fmt", 1)
 				return errors.New("These files need gofmt -w:\n" + bad)
 			}
-		} else if code := inShell(root, check); code != 0 {
-			return fmt.Errorf("The check failed (exit code %d): %s", code, check)
+			logStep("check: go-fmt", 0)
+		} else {
+			code := inShell(root, check)
+			logStep("check: "+check, code)
+			if code != 0 {
+				return fmt.Errorf("The check failed (exit code %d): %s", code, check)
+			}
 		}
 	}
 	return nil

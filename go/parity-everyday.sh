@@ -23,17 +23,19 @@ aside() { edit; ps_ undo aside; }
 unsent() { edit; git add -A; git commit -qm 'local only'; }
 sent() { edit; ps_ save 'fix: sent' -Yes; }
 tagged() { sent; git tag v1.0.0; }
+# times and version numbers differ by nature; so do the lines naming what runs the tool
+norm() { sed -E 's/gitship [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5}/gitship TIME/; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}  //; s/(1\.3\.1|2\.0\.0-dev)/V/g; /^ *(PowerShell|System) /d; /PowerShell .*gitship/d; /^ +gitship V/d; /^gitship +V/d; s/not valid JSON: .*/not valid JSON/; /Copied to the clipboard|Select the text above/d; /^FAILED: The version files disagree/d' "$1" 2>/dev/null; }
 run() {  # name, preparation, typed input, command and arguments
   local name=$1 prep=$2 typed=$3; shift 3
   local v rc
   for v in ps go; do
-    unset GS_FAKE_CHECKS; rm -rf $T/w; mkdir -p $T/w/proj $T/w/gh; cd $T/w/proj
+    unset GS_FAKE_CHECKS; rm -rf $HOME/.config/gitship; rm -rf $T/w; mkdir -p $T/w/proj $T/w/gh; cd $T/w/proj
     printf 'module x\n' > go.mod; printf 'package main\n\nconst version = "1.0.0"\n\nfunc main() {}\n' > main.go
     ps_ setup -Yes; $prep >/dev/null 2>&1
     local cmd=("$PW" -NoProfile -File $PS); [ $v = go ] && cmd=($GOBIN)
     printf "$typed" | env_ "${cmd[@]}" "$@" > $T/out 2>/dev/null; rc=$?
-    { sed -E 's/gitship [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5}/gitship TIME/' $T/out; echo "exit $rc"; echo "branch $(git branch --show-current)"
-      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; } > $T/day.$v
+    { norm $T/out; echo "exit $rc"; echo "branch $(git branch --show-current)"
+      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; echo '-- log'; norm $HOME/.config/gitship/gitship.log; } > $T/day.$v 2>/dev/null
     cd $T
   done
   case "$name" in *disagree*) sort -o $T/day.ps $T/day.ps; sort -o $T/day.go $T/day.go;; esac  # PowerShell lists them in no fixed order
@@ -61,7 +63,10 @@ run "undo last, on GitHub" sent '' undo last -Yes
 run "undo refuses a published version" tagged '' undo last -Yes
 run "undo asks, nothing chosen" edit '\n' undo
 fi
+[ "${ONLY:-}" = everyday ] && { rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]; exit; }
 # more things a project can be doing before a release
+bare() { rm -rf .git .gitship.json; }
+broken() { echo nope > .gitship.json; }
 keep() { git add -A; git commit -qm "$1"; git push -q; }
 setting() { python3 -c 'import json,sys; c=json.load(open(".gitship.json")); c[sys.argv[1]]=json.loads(sys.argv[2]); json.dump(c,open(".gitship.json","w"))' "$1" "$2"; keep config; }
 released() { ps_ release minor -Yes; echo "// later" >> main.go; keep 'fix: later'; }
@@ -90,4 +95,8 @@ run "release runs the command after" after '' release minor -Yes
 run "release when version files disagree" other '' release minor -Yes
 run "check passes" clean '' check
 run "check fails" badcheck '' check
+run "doctor" clean '' doctor
+run "doctor before setup" bare '' doctor
+run "report after some work" worked '' report
+run "report with a broken settings file" broken '' report
 cd /; rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]

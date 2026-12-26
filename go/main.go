@@ -30,7 +30,7 @@ func showHelp() {
 }
 
 // Commands the PowerShell version has that are not written here yet.
-var notYet = "menu learn install doctor report settings"
+var notYet = "menu learn install settings"
 
 func main() {
 	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
@@ -62,6 +62,13 @@ func main() {
 		}
 	}
 	var err error
+	if command != "" && command != "help" && command != "learn" && command != "report" {
+		root := findRoot(path)
+		if command == "init" || command == "setup" {
+			root, _ = filepath.Abs(path)
+		}
+		logStart(command, root)
+	}
 	switch {
 	case command == "status":
 		err = status(findRoot(path))
@@ -85,12 +92,17 @@ func main() {
 		err = release(findRoot(path))
 	case command == "check":
 		err = check(findRoot(path))
+	case command == "doctor":
+		err = doctor(findRoot(path))
+	case command == "report":
+		err = report(findRoot(path))
 	case strings.Contains(" "+notYet+" ", " "+command+" "):
 		err = fmt.Errorf("\"%s\" is not in the Go version yet. Use the PowerShell gitship for it.", command)
 	default:
 		showHelp()
 	}
 	if err != nil {
+		logLine("FAILED: " + err.Error())
 		fmt.Println()
 		paint("91", "ERROR: "+err.Error())
 		os.Exit(1)
