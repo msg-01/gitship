@@ -35,13 +35,41 @@ run() {  # name, preparation, typed input, command and arguments
     local cmd=("$PW" -NoProfile -File $PS); [ $v = go ] && cmd=($GOBIN)
     printf "$typed" | env_ "${cmd[@]}" "$@" > $T/out 2>/dev/null; rc=$?
     { norm $T/out; echo "exit $rc"; echo "branch $(git branch --show-current)"
-      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt .gitship.json 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; echo '-- log'; norm $HOME/.config/gitship/gitship.log; } > $T/day.$v 2>/dev/null
+      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt .gitship.json $HOME/.config/gitship/projects.json 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; echo '-- log'; norm $HOME/.config/gitship/gitship.log; } > $T/day.$v 2>/dev/null
     cd $T
   done
   case "$name" in *disagree*) sort -o $T/day.ps $T/day.ps; sort -o $T/day.go $T/day.go;; esac  # PowerShell lists them in no fixed order
   if cmp -s $T/day.ps $T/day.go; then pass=$((pass+1)); echo "SAME $name | $(grep -E '^ERROR|^Done|^Started|  ok  |reversed|undone|put aside|are back|Nothing|no unsaved|already exists' $T/day.ps | head -1 | cut -c1-60)"
   else fail=$((fail+1)); echo "DIFF $name"; diff $T/day.ps $T/day.go | head -8; note "$name $(diff $T/day.ps $T/day.go)"; fi
 }
+if [ -z "${ONLY:-}" ] || [ "${ONLY:-}" = menu ]; then
+# the menu: the same keys pressed in both versions
+other_() { mkdir ../other; }
+inner() { mkdir sub; }
+seen() { mkdir ../other; ps_ menu -Path ../other; }
+unset_() { rm -rf .git .gitship.json; }
+m() { local n=$1 p=$2 t=$3; shift 3; run "menu: $n" $p "$t" menu "$@"; }
+m "quit at the question" clean '0\n'
+m "input ends at the question" clean ''
+m "this folder, look, quit" clean '1\n0\n'
+m "more choices and the words" clean '1\nm\n11\n\nm\n0\n'
+m "status" clean '1\n7\n\n0\n'
+m "save" edit '1\n2\nmenu change\n1\n\n0\n'
+m "a number not on the menu" clean '1\n99\n\n0\n'
+m "a problem is shown and the menu goes on" clean '1\n4\n\n0\n'
+m "switch to another folder" other_ '1\np\n2\n../other\n0\n'
+m "a brand-new folder" clean '3\n../brand\n0\n'
+m "a file instead of a folder" clean '2\nmain.go\n0\n'
+m "a missing folder, no" clean '2\n../nope\nn\n0\n'
+m "a folder inside the project" inner '2\nsub\ny\n0\n'
+m "a project used before is offered" seen '1\n0\n'
+m "before setup, with -Path" unset_ '0\n' -Path .
+m "a practice release" clean '1\n5\ny\n2\n\n0\n'
+m "report" clean '1\nr\n\n0\n'
+m "settings" clean '1\ns\n0\n\n0\n'
+run "learn on its own" clean '' learn
+fi
+[ "${ONLY:-}" = menu ] && { rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]; exit; }
 if [ "${ONLY:-}" != release ] && [ "${ONLY:-}" != settings ]; then
 run "save with a message" edit '' save 'fix: a thing' -Yes
 run "save asks what kind" edit 'did a thing\n2\n' save

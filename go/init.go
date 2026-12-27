@@ -24,12 +24,7 @@ func ask(question string) bool {
 	if yes {
 		return true
 	}
-	fmt.Print(question + " [y/N] ")
-	line, err := input.ReadString('\n')
-	if err != nil && line == "" {
-		fmt.Println()
-	}
-	a := strings.ToLower(strings.TrimSpace(line))
+	a := strings.ToLower(readLine(question + " [y/N]"))
 	return a == "y" || a == "yes"
 }
 

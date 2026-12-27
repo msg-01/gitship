@@ -30,7 +30,7 @@ func showHelp() {
 }
 
 // Commands the PowerShell version has that are not written here yet.
-var notYet = "menu learn install"
+var notYet = "install"
 
 func main() {
 	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
@@ -50,6 +50,7 @@ func main() {
 			yes = true
 		case a == "-path" && i+1 < len(args):
 			i++
+			explicitPath = true
 			path = args[i]
 		case a == "-message" && i+1 < len(args):
 			i++
@@ -61,11 +62,17 @@ func main() {
 			kindArg = args[i]
 		}
 	}
+	if command == "" {
+		command = "menu"
+	}
 	var err error
 	if command != "" && command != "help" && command != "learn" && command != "report" {
 		root := findRoot(path)
 		if command == "init" || command == "setup" {
 			root, _ = filepath.Abs(path)
+		}
+		if command == "menu" && !explicitPath {
+			root = ""
 		}
 		logStart(command, root)
 	}
@@ -98,6 +105,10 @@ func main() {
 		err = report(findRoot(path))
 	case command == "settings":
 		err = settings(findRoot(path))
+	case command == "menu":
+		err = menu(findRoot(path))
+	case command == "learn":
+		learn()
 	case strings.Contains(" "+notYet+" ", " "+command+" "):
 		err = fmt.Errorf("\"%s\" is not in the Go version yet. Use the PowerShell gitship for it.", command)
 	default:

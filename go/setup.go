@@ -14,6 +14,7 @@ import (
 )
 
 var (
+	eof      bool
 	private  bool
 	repoName string
 )
@@ -27,6 +28,7 @@ func readLine(question string) string {
 	fmt.Print(question + " ")
 	line, err := input.ReadString('\n')
 	if err != nil && line == "" {
+		eof = true
 		fmt.Println()
 	}
 	return strings.TrimSpace(line)

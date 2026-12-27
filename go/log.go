@@ -22,7 +22,9 @@ func exitCode(err error) int {
 	return 1
 }
 
-func logFile() string {
+func logFile() string { return filepath.Join(dataDir(), "gitship.log") }
+
+func dataDir() string {
 	base := os.Getenv("LOCALAPPDATA")
 	if runtime.GOOS != "windows" {
 		home, _ := os.UserHomeDir()
@@ -30,7 +32,7 @@ func logFile() string {
 	}
 	dir := filepath.Join(base, "gitship")
 	_ = os.MkdirAll(dir, 0o755)
-	return filepath.Join(dir, "gitship.log")
+	return dir
 }
 
 var (
