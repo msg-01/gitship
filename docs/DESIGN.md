@@ -1,5 +1,7 @@
 # How gitship looks and talks
 
+> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+
 For anyone suggesting a "better view" or changing a message. gitship is a console tool, so its design is words, layout and a few colours.
 
 ## Who it is for

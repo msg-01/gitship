@@ -2,7 +2,7 @@
 
 **Put your project on GitHub without learning git.**
 
-gitship is a guided tool for Windows. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely.
+gitship is a guided tool for Windows, macOS and Linux. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely. It is one small program (under 3 MB): you need only Git and the GitHub tool beside it.
 
 ```text
 === gitship ===
@@ -28,16 +28,42 @@ People with a folder of work who are new to GitHub. It works for Go, Node.js, Py
 
 ## Get started
 
-1. Install Git and the GitHub command-line tool. Open PowerShell and run:
-   ```powershell
-   winget install Git.Git
-   winget install GitHub.cli
-   ```
-2. Download the newest `gitship-X.Y.Z.zip` from the [latest release](../../releases/latest) and unzip it.
-3. Double-click `install.cmd`.
-4. Double-click the **gitship** icon on your Desktop, paste your project folder, and choose what to do.
+**1. Install Git and the GitHub tool.**
 
-The full guide is in [gitship/README.md](gitship/README.md).
+| System | How |
+|---|---|
+| Windows | `winget install Git.Git` and `winget install GitHub.cli` |
+| macOS | `brew install git gh` |
+| Linux | from your package manager: see [git-scm.com](https://git-scm.com/downloads) and [cli.github.com](https://cli.github.com) |
+
+**2. Download the file for your system** from the [latest release](../../releases/latest).
+
+| System | File ends with |
+|---|---|
+| Windows | `windows-x64.zip` |
+| Mac with an Apple chip (M1 or newer) | `macos-arm64.tar.gz` |
+| Mac with an Intel chip | `macos-x64.tar.gz` |
+| Linux, most PCs | `linux-x64.tar.gz` |
+| Linux on ARM (for example Raspberry Pi 64-bit) | `linux-arm64.tar.gz` |
+
+**3. Install it.** Unpack the file, open a terminal in that folder and run:
+
+```
+.\gitship.exe install        (Windows)
+./gitship install            (macOS and Linux)
+```
+
+The files are not signed. If Windows says it protected your PC, choose **More info**, then **Run anyway**. If macOS refuses to open it, run `xattr -d com.apple.quarantine gitship` first.
+
+**4. Start it.** On Windows, double-click the **gitship** icon on your Desktop. On macOS and Linux, open a new terminal and type `gitship`.
+
+To check a download, compare its SHA-256 with `SHA256SUMS.txt` in the same release.
+
+The commands are explained in [the guide](gitship/README.md). It was written for 1.x: the commands work the same, but you no longer need PowerShell.
+
+## Coming from 1.x
+
+Your projects and their `.gitship.json` files work as before. Run `install` and the new version takes over. One difference: a version pattern you wrote yourself cannot use look-ahead or back-references.
 
 ## Made to be safe
 
@@ -49,7 +75,8 @@ The full guide is in [gitship/README.md](gitship/README.md).
 
 Every version is kept as its own [release](../../releases). Each one lists what it improves on and what its known limits are.
 
-- **1.3.1** (latest): fixes Go projects leaving `cmd/<name>` source off GitHub, and commands run from another folder looking at the wrong repository. Please update.
+- **2.0.0** (latest): rewritten as one small program for Windows, macOS and Linux; same commands
+- **1.3.1**: fixes Go projects leaving `cmd/<name>` source off GitHub, and commands run from another folder looking at the wrong repository. Please update.
 - **1.3.0**: a menu that adapts to your project, a settings screen, a run log and `gitship report` for bug reports, and two more safety rules
 - **1.2.0**: asks which project first, can start a brand-new project, Desktop icon
 - **1.1.0**: guided menu, plain-language wording, everyday commands
@@ -57,7 +84,7 @@ Every version is kept as its own [release](../../releases). Each one lists what 
 
 ## Where it stands
 
-Each version is tested with automatic checks (1.3.1: 189 pass; what each one checks is explained in plain words in [docs/WHAT-THE-TESTS-CHECK.md](docs/WHAT-THE-TESTS-CHECK.md)). It has not been run on Windows or against the real GitHub yet. If something does not behave as the guide says, open an issue and paste what gitship printed. The manual Windows checklist is in [docs/TESTING.md](docs/TESTING.md).
+Every change is tested on Windows, macOS and Linux. The 2.0.0 program is compared screen for screen and file for file with 1.3.1, using a stand-in for GitHub. It has had little use with the real GitHub or on real people's computers, so if something is not as the guide says, run `gitship report` and [open an issue](../../issues/new/choose).
 
 ## Contributing
 
