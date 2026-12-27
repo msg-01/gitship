@@ -39,8 +39,16 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          mkdir sample && cd sample && echo 'module x' > go.mod
+          mkdir sample && cd sample
+          printf 'module sample\n\ngo 1.22\n' > go.mod
+          printf 'package main\n\nfunc main() {}\n' > main.go
           ../gitship-go.exe help
           ../gitship-go.exe init -Yes
           ../gitship-go.exe status
+          ../gitship-go.exe check
+          ../gitship-go.exe doctor
+          ../gitship-go.exe report
+          echo 0 | ../gitship-go.exe settings
+          echo 0 | ../gitship-go.exe menu -Path .
+          ../gitship-go.exe learn
           test -f .github/workflows/ci.yml && grep -qx '/sample' .gitignore
