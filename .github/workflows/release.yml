@@ -1,9 +1,10 @@
 name: Release
 
-# Pushing a version tag builds the download zip and publishes the release.
+# Pushing a version tag (v2.0.0 and up) builds the downloads for Windows, macOS and Linux and publishes the release.
+
 on:
   push:
-    tags: ['v*']
+    tags: ['v[2-9].*']
 
 permissions:
   contents: write
@@ -13,13 +14,16 @@ jobs:
     name: Publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          grep -q "Version = '$version'" gitship/gitship.ps1 || { echo "The tag does not match the tool's version."; exit 1; }
-          git archive --format=zip --prefix=gitship/ -o "gitship-$version.zip" HEAD:gitship
-          gh release create "$GITHUB_REF_NAME" "gitship-$version.zip" --verify-tag --latest \
+          bash go/build.sh "$version" dist
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest \
             --title "gitship $version" --notes-file ".github/release-notes/$GITHUB_REF_NAME.md"

@@ -30,6 +30,19 @@ jobs:
       - name: Build
         shell: bash
         run: cd go && go vet ./... && go test ./... && go build -o ../gitship-go.exe .
+      - name: Downloads
+        if: runner.os == 'Linux'
+        run: bash go/build.sh 2.0.0-dev dist && ls -l dist
+      - name: Install
+        shell: bash
+        run: |
+          ./gitship-go.exe install
+          if [ "$RUNNER_OS" = Windows ]; then
+            "$LOCALAPPDATA/gitship/gitship.exe" learn
+            powershell -NoProfile -Command "if ([Environment]::GetEnvironmentVariable('Path','User') -notlike '*\gitship*') { exit 1 }"
+          else
+            "$HOME/.local/bin/gitship" learn
+          fi
       - name: Compare
         if: runner.os != 'Windows'
         run: |
