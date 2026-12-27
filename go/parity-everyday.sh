@@ -35,14 +35,14 @@ run() {  # name, preparation, typed input, command and arguments
     local cmd=("$PW" -NoProfile -File $PS); [ $v = go ] && cmd=($GOBIN)
     printf "$typed" | env_ "${cmd[@]}" "$@" > $T/out 2>/dev/null; rc=$?
     { norm $T/out; echo "exit $rc"; echo "branch $(git branch --show-current)"
-      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; echo '-- log'; norm $HOME/.config/gitship/gitship.log; } > $T/day.$v 2>/dev/null
+      git status --porcelain; git log --all --topo-order --format='%an %s'; git stash list | wc -l; git tag; git -C ../gh/remote.git tag; cat CHANGELOG.md main.go after.txt .gitship.json 2>/dev/null; git -C ../gh/remote.git log --all --format=%s; grep '^gh pr' ../gh/gh.log; echo '-- log'; norm $HOME/.config/gitship/gitship.log; } > $T/day.$v 2>/dev/null
     cd $T
   done
   case "$name" in *disagree*) sort -o $T/day.ps $T/day.ps; sort -o $T/day.go $T/day.go;; esac  # PowerShell lists them in no fixed order
   if cmp -s $T/day.ps $T/day.go; then pass=$((pass+1)); echo "SAME $name | $(grep -E '^ERROR|^Done|^Started|  ok  |reversed|undone|put aside|are back|Nothing|no unsaved|already exists' $T/day.ps | head -1 | cut -c1-60)"
   else fail=$((fail+1)); echo "DIFF $name"; diff $T/day.ps $T/day.go | head -8; note "$name $(diff $T/day.ps $T/day.go)"; fi
 }
-if [ "${ONLY:-}" != release ]; then
+if [ "${ONLY:-}" != release ] && [ "${ONLY:-}" != settings ]; then
 run "save with a message" edit '' save 'fix: a thing' -Yes
 run "save asks what kind" edit 'did a thing\n2\n' save
 run "save without words is refused" edit '' save -Yes
@@ -64,6 +64,7 @@ run "undo refuses a published version" tagged '' undo last -Yes
 run "undo asks, nothing chosen" edit '\n' undo
 fi
 [ "${ONLY:-}" = everyday ] && { rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]; exit; }
+if [ "${ONLY:-}" != settings ]; then
 # more things a project can be doing before a release
 bare() { rm -rf .git .gitship.json; }
 broken() { echo nope > .gitship.json; }
@@ -99,4 +100,32 @@ run "doctor" clean '' doctor
 run "doctor before setup" bare '' doctor
 run "report after some work" worked '' report
 run "report with a broken settings file" broken '' report
+fi
+# the settings screen: what is typed, then the screen, the log and the file must match
+bare_() { rm -rf .git .gitship.json; }
+extra() { python3 -c 'import json; c=json.load(open(".gitship.json")); c["mine"]=1; json.dump(c,open(".gitship.json","w"))'; }
+built() { ps_ settings_none; printf '7\nmake dist\ny\n8\na\ndist/t.zip\n\ny\n0\n' | env_ "$PW" -NoProfile -File $PS settings >/dev/null 2>&1; }
+set_() { local n=$1 p=$2 t=$3; run "settings: $n" $p "$t" settings; }
+set_ "look and leave" clean '0\n'
+set_ "input ends" clean ''
+set_ "a number not on the list" clean '42\n0\n'
+set_ "change the main branch" clean '2\ntrunk\ny\n0\n'
+set_ "a branch name git refuses" clean '2\na b\n0\n'
+set_ "answer no" clean '4\nn\n0\n'
+set_ "changelog off and on" clean '4\ny\n4\ny\n0\n'
+set_ "tag start, then none" clean '3\nrel-\ny\n3\nnone\ny\n0\n'
+set_ "a tag start with a space" clean '3\nhas space\n0\n'
+set_ "project type" clean '1\n2\ny\n0\n'
+set_ "add a check with quotes and backslash" clean '5\na\necho "a\\b"\n\ny\n0\n'
+set_ "remove a check" clean '5\n1\n\ny\n0\n'
+set_ "a required GitHub check" clean '6\na\nLint\n\ny\n0\n'
+set_ "a tab is refused" clean '9\na\tb\n0\n'
+set_ "skip list, no" clean '10\na\n*.sample\nn\n\n0\n'
+set_ "skip list, yes" clean '10\na\n*.sample\ny\n\ny\n0\n'
+set_ "files need a build first" clean '8\n0\n'
+set_ "a build and its files" clean '7\nmake dist\ny\n8\na\ndist/t.zip\n\ny\n0\n'
+set_ "remove the build" built '7\nnone\ny\n0\n'
+set_ "after publishing, set and remove" clean '9\necho hi\ny\n9\nnone\ny\n0\n'
+set_ "unknown entries are not rewritten" extra '0\n'
+set_ "not set up" bare_ '0\n'
 cd /; rm -rf $T; echo "RESULT: $pass passed, $fail failed"; [ $fail = 0 ]

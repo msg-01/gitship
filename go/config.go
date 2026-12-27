@@ -31,10 +31,12 @@ type config struct {
 	Changelog                                          bool
 	VersionFiles                                       list[versionFile]
 	Checks, RequiredChecks, Allow                      list[string]
-	Build                                              *struct {
-		Command   string
-		Artifacts list[string]
-	}
+	Build                                              *build
+}
+
+type build struct {
+	Command   string
+	Artifacts list[string]
 }
 
 func defaults() config {
