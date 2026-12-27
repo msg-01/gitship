@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-const version = "2.0.0-dev"
+// version is set by build.sh when the downloads are made.
+var version = "2.0.0-dev"
 
 //go:embed help.txt
 var helpText string
@@ -29,9 +30,6 @@ func showHelp() {
 	fmt.Print(helpText)
 }
 
-// Commands the PowerShell version has that are not written here yet.
-var notYet = "install"
-
 func main() {
 	// Show the real folder, as the PowerShell version does, not the link that led there (macOS /var, for one).
 	os.Unsetenv("PWD")
@@ -41,6 +39,9 @@ func main() {
 		switch a := strings.ToLower(args[i]); {
 		case a == "-dryrun":
 			dryRun = true
+		case a == "-to" && i+1 < len(args):
+			i++
+			toDir = args[i]
 		case a == "-private":
 			private = true
 		case a == "-name" && i+1 < len(args):
@@ -109,8 +110,8 @@ func main() {
 		err = menu(findRoot(path))
 	case command == "learn":
 		learn()
-	case strings.Contains(" "+notYet+" ", " "+command+" "):
-		err = fmt.Errorf("\"%s\" is not in the Go version yet. Use the PowerShell gitship for it.", command)
+	case command == "install":
+		err = install()
 	default:
 		showHelp()
 	}
