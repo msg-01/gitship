@@ -51,6 +51,12 @@ jobs:
           else
             "$HOME/.local/bin/gitship" learn
           fi
+      - name: Old tests
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          (cd go && go build -ldflags '-X main.version=2.0.0' -o ../gitship-suite .)
+          ACTIONLINT="$(go env GOPATH)/bin/actionlint" bash go/suite.sh ./gitship-suite
       - name: Compare
         if: runner.os != 'Windows'
         run: |
