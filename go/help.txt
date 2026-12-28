@@ -1,0 +1,27 @@
+
+  gitship                 start here: it asks which project (a folder path or a recent one), then what you want to do
+
+First time
+  gitship install         put gitship on your PATH (once per computer)
+  gitship doctor          is this computer ready? (git, GitHub CLI, sign-in)
+  gitship setup           put this project on GitHub (once per project)
+
+Every day
+  gitship save "what I did"     save your changes and send them to GitHub
+  gitship start "short name"    begin a change on a separate copy (the safe way)
+  gitship finish                GitHub checks it, then it joins the main copy
+  gitship sync                  get the latest from GitHub
+  gitship undo [aside|back|last]   put changes aside / bring them back / undo the last save
+
+When a version is ready
+  gitship release patch|minor|major|current     (add -DryRun to practice)
+
+Looking around
+  gitship status          where things stand      gitship check     look for problems
+  gitship init            write .gitship.json and the standard files (setup does this too)
+  gitship settings        change how gitship treats this project, in plain words
+  gitship report          a block to paste into an issue when something goes wrong (no passwords or keys)
+  gitship learn           the words explained (commit, branch, pull request ...)
+
+  Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Name x repository name   -Path dir other folder
+  More:  README.md next to this script

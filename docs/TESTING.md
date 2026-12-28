@@ -1,5 +1,7 @@
 # Testing gitship
 
+> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+
 ## Automatic tests: `gitship/tests/run.sh`  (189 checks, all passing at v1.3.1)
 A plain-words explanation of every check is in [WHAT-THE-TESTS-CHECK.md](WHAT-THE-TESTS-CHECK.md).
 Needs: bash, git, go (Go projects are part of the scenarios), node + npm, python3, PowerShell 7 (`pwsh`). Optional: `actionlint`

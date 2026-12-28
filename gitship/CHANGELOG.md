@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0
+- Rewritten in Go as one small program for Windows, macOS and Linux. Same commands, screens and settings.
+- The workflows gitship writes use actions that run on Node 24.
+- `report` no longer says it copied to the clipboard when it did not.
+
 ## 1.3.1
 Two fixes. Please update.
 - **Go projects could leave source code off GitHub.** `init` wrote the project's name on its own line in `.gitignore`, so git ignored folders such as `cmd/<name>`. `save` and `init` now repair that line in existing projects and tell you.

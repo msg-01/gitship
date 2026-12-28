@@ -1,0 +1,22 @@
+
+  git          the program that remembers every version of your files, so you can go back and see who changed what.
+  GitHub       a website that keeps a copy of your project online (backup, history, sharing).
+  repository   one project and its whole history. "repo" for short.
+  save         (called a "commit") a snapshot of your files with a short note about what you changed.
+  send         (called a "push") copy your saves from this computer to GitHub.
+  get          (called a "pull") copy newer saves from GitHub to this computer.
+  main copy    (called the "main branch") the official, working version of your project.
+  separate copy (a "branch") a safe place to try a change without touching the main copy.
+  review request (a "pull request") asking GitHub to add your separate copy to the main copy after checking it.
+  checks       (called "CI") tests GitHub runs by itself on every change.
+  version      a numbered release such as 1.2.3 - first number: big change, second: new feature, third: small fix.
+  tag          the label that marks a published version in the history (v1.2.3).
+  release      a published version on GitHub with notes and downloads.
+
+A normal day:
+  gitship start "short name"   begin a change on a separate copy
+  gitship save "what I did"    save it and send it to GitHub (as often as you like)
+  gitship finish               GitHub checks it, then it joins the main copy
+  gitship release minor        publish a new version when you are ready
+
+Working alone on something small? You can skip start/finish and just use  gitship save  on the main copy.

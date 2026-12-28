@@ -1,0 +1,90 @@
+name: Go
+
+# Builds the Go version of gitship on Linux, macOS and Windows and tests it. Its screens, files,
+# history and GitHub calls must match the PowerShell version (everything on Linux, the basics on macOS).
+
+on:
+  push:
+    branches: [main]
+    paths: ['go/**', 'gitship/**', '.github/workflows/go.yml']
+  pull_request:
+    paths: ['go/**', 'gitship/**', '.github/workflows/go.yml']
+
+# a newer push replaces the run still going
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: Linux }
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Build
+        shell: bash
+        run: cd go && go vet ./... && go test ./... && go build -o ../gitship-go.exe .
+      - name: Downloads
+        if: runner.os == 'Linux'
+        run: bash go/build.sh 2.0.0-dev dist && ls -l dist
+      - name: Install
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            old="$LOCALAPPDATA/gitship"; mkdir -p "$old/templates" desk
+            touch "$old/gitship.ps1" "$old/gitship.cmd" "$old/mine.txt"
+            export GITSHIP_DESKTOP="$(cygpath -w "$PWD/desk")"
+          fi
+          ./gitship-go.exe install
+          if [ "$RUNNER_OS" = Windows ]; then
+            "$LOCALAPPDATA/gitship/gitship.exe" learn
+            # the old PowerShell files are gone, anything else stays, and the shortcut starts the menu
+            test ! -e "$old/gitship.ps1" && test ! -e "$old/gitship.cmd" && test ! -e "$old/templates" && test -f "$old/mine.txt"
+            echo 0 | cmd //c "$(cygpath -w "$PWD/desk/gitship.cmd")" | grep -q "Which project"
+            powershell -NoProfile -Command "if ([Environment]::GetEnvironmentVariable('Path','User') -notlike '*\gitship*') { exit 1 }"
+          else
+            "$HOME/.local/bin/gitship" learn
+          fi
+      - name: Old tests
+        if: runner.os == 'Linux'
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          (cd go && go build -ldflags '-X main.version=2.0.0' -o ../gitship-suite .)
+          ACTIONLINT="$(go env GOPATH)/bin/actionlint" bash go/suite.sh ./gitship-suite
+      - name: Compare
+        if: runner.os != 'Windows'
+        run: |
+          bash go/parity.sh "$PWD/gitship-go.exe" pwsh
+          # the long comparison of every command runs once, on Linux
+          if [ "$RUNNER_OS" = Linux ]; then bash go/parity-everyday.sh "$PWD/gitship-go.exe" pwsh; fi
+      - name: Windows test
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir sample && cd sample
+          printf 'module sample\n\ngo 1.22\n' > go.mod
+          printf 'package main\n\nfunc main() {}\n' > main.go
+          ../gitship-go.exe help
+          ../gitship-go.exe init -Yes
+          ../gitship-go.exe status
+          ../gitship-go.exe check
+          ../gitship-go.exe doctor
+          ../gitship-go.exe report
+          echo 0 | ../gitship-go.exe settings
+          echo 0 | ../gitship-go.exe menu -Path .
+          ../gitship-go.exe learn
+          test -f .github/workflows/ci.yml && grep -qx '/sample' .gitignore

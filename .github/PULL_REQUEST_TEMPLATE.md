@@ -8,7 +8,7 @@
 ## Checklist
 
 - [ ] Messages are in plain words, say what will happen before it happens, and ask before changing anything
-- [ ] It still works in Windows PowerShell 5.1 (rules in `CONTRIBUTING.md`)
+- [ ] `go test ./...` passes in `go/`
 - [ ] No passwords, keys, user names or private paths in files, logs or tests
 - [ ] `gitship/CHANGELOG.md` has a line for it if it changes what people see (the maintainer places it under the right version)
 - [ ] I did not edit the files of a published version

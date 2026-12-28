@@ -39,7 +39,7 @@ These keep gitship safe and easy for newcomers. The pull request template repeat
 - **Plain words.** Messages are for people who are new to GitHub: no git jargon, say what is about to happen before it happens, and ask before changing anything. The words gitship uses (save, send, main copy, separate copy, review request) are in `gitship learn`.
 - **Refuse and explain instead of guessing.** If something is unsafe or unclear, stop and say what to do next.
 - **Never print or store a secret.** No passwords, keys, tokens, user names or private paths in files, logs, tests or screenshots.
-- **Keep Windows PowerShell 5.1 working.** The script has to run there, not only in PowerShell 7. The rules the code follows:
+- **Keep all three systems working.** The program is in `go/`; `go test ./...` there and the workflow on the `go` branch check Windows, macOS and Linux.
   - no `&&`, `||`, `??`, `?.` or the ternary operator;
   - `Join-Path` with two arguments only;
   - no `2>&1` on native commands (use `2>$null` or `*> $null`);

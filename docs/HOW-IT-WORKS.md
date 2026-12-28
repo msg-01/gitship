@@ -1,5 +1,7 @@
 # How gitship works (technical reference, v1.3.1)
 
+> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+
 ## Files
 ```
 gitship/
