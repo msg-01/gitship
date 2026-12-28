@@ -20,7 +20,7 @@ jobs:
     name: Checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No leftover merge-conflict markers
         run: |
           if grep -rIn --exclude-dir=.git --exclude-dir=node_modules -E '^(<<<<<<<|>>>>>>>) ' .; then exit 1; fi
