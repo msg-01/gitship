@@ -1,12 +1,19 @@
 name: Go
 
-# Builds the Go version of gitship on Linux, macOS and Windows and tests it. On Linux and macOS its screens,
-# files, history and GitHub calls must match the PowerShell version.
+# Builds the Go version of gitship on Linux, macOS and Windows and tests it. Its screens, files,
+# history and GitHub calls must match the PowerShell version (everything on Linux, the basics on macOS).
 
 on:
   push:
     branches: [main]
+    paths: ['go/**', 'gitship/**', '.github/workflows/go.yml']
   pull_request:
+    paths: ['go/**', 'gitship/**', '.github/workflows/go.yml']
+
+# a newer push replaces the run still going
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -62,7 +69,8 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           bash go/parity.sh "$PWD/gitship-go.exe" pwsh
-          bash go/parity-everyday.sh "$PWD/gitship-go.exe" pwsh
+          # the long comparison of every command runs once, on Linux
+          if [ "$RUNNER_OS" = Linux ]; then bash go/parity-everyday.sh "$PWD/gitship-go.exe" pwsh; fi
       - name: Windows test
         if: runner.os == 'Windows'
         shell: bash
