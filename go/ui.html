@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gitship</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#1b2430;--mute:#5b6675;--line:#d0d7de;--blue:#1f6feb;--ok:#1a7f37;--warn:#9a6700;--bad:#cf222e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--ink:#e6edf3;--mute:#8d96a0;--line:#30363d;--blue:#4493f8;--ok:#3fb950;--warn:#d29922;--bad:#ff7b72}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header,main{max-width:1180px;margin:0 auto;padding:18px 24px}header{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 10px}.mute{color:var(--mute);font-size:13px}.push{margin-left:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;transition:transform .2s,box-shadow .2s,border-color .2s}
+.card:hover{transform:translateY(-2px);box-shadow:0 8px 24px #0000001a}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:18px;align-items:start}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:9px 16px}
+button{cursor:pointer;font-weight:600;transition:transform .12s,background-color .2s,border-color .2s,opacity .2s}
+button:hover{border-color:var(--blue)}button:active{transform:scale(.96)}button:disabled{opacity:.45;cursor:default}
+button.main,button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.act{display:block;width:100%;text-align:left;margin-top:8px}.act code{display:block;font-weight:400;font-size:11.5px;color:var(--mute)}
+input{width:100%;border-width:2px}input:focus{outline:0;border-color:var(--blue)}
+table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-all}
+pre{background:#14171c;color:#e4e7eb;border-radius:10px;padding:14px 18px;min-height:110px;max-height:320px;overflow:auto;white-space:pre-wrap;font:12.5px/1.6 Consolas,monospace;margin:0}
+#bar{position:fixed;top:0;left:0;height:3px;width:30%;background:var(--blue);opacity:0;transition:opacity .2s}
+.busy #bar{opacity:1;animation:slide 1.1s ease-in-out infinite}
+#shade{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:18px;animation:fade .18s both}
+#shade .card{width:min(640px,100%);max-height:100%;overflow:auto;animation:pop .28s cubic-bezier(.2,1.3,.4,1) both}
+#shade.out{animation:fade .18s reverse forwards}#shade.out .card{animation:pop .18s reverse forwards}
+#toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,150%);opacity:0;padding:11px 20px;border-radius:999px;color:#fff;font-weight:600;transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .25s}
+#toast.show{transform:translate(-50%,0);opacity:1}
+.enter>*{animation:rise .35s ease-out both}.line{animation:in .3s ease-out both}.flash{animation:flash .9s}
+pre:empty::before{content:"Nothing yet - what gitship does will show here.";color:#8d96a0}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}@keyframes in{from{opacity:0;transform:translateX(-10px)}}
+@keyframes fade{from{opacity:0}}@keyframes pop{from{opacity:0;transform:scale(.92) translateY(10px)}}
+@keyframes slide{from{left:-30%}to{left:100%}}@keyframes flash{30%{background:color-mix(in srgb,var(--blue) 25%,transparent)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<div id="bar"></div><header id="top"></header><main id="main"></main><div id="toast" role="status"></div>
+<script>
+const $ = id => document.getElementById(id);
+let token = new URLSearchParams(location.search).get('t');
+try { token ? sessionStorage.gitship = token : token = sessionStorage.gitship; } catch {}
+history.replaceState(null, '', '/');
+let project = '', state = null, busy = false, canBrowse = false, seen = {};
+const log = document.createElement('pre');
+
+// everything shown goes in as text, never as markup: file names and messages can hold anything
+function el(tag, props, ...kids) {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.flat().filter(k => k !== null && k !== false));
+  return n;
+}
+const btn = (text, onclick, cls = '') => el('button', {onclick, className: cls}, text);
+async function api(path, body) {
+  const r = await fetch('/api/' + path, {method: body ? 'POST' : 'GET', headers: {'X-Gitship-Token': token}, body: body && JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw Error(j.error);
+  return j;
+}
+let toastTimer;
+function toast(text, ok) {
+  const t = $('toast'); t.textContent = text; t.style.background = ok ? 'var(--ok)' : 'var(--bad)'; t.className = 'show';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = '', 4500);
+}
+function view(...nodes) {
+  const m = $('main'); m.className = ''; m.replaceChildren(...nodes); void m.offsetWidth; m.className = 'enter';
+  [...m.children].forEach((c, i) => c.style.animationDelay = i * 70 + 'ms');
+}
+function close() {
+  const s = $('shade'); if (!s) return;
+  s.removeAttribute('id'); s.className = 'out'; s.id = 'gone'; s.style.cssText = 'position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .18s;opacity:0';
+  setTimeout(() => s.remove(), 190);
+}
+function dialog(title, body, ok, onok) {
+  close();
+  const go = ok ? btn(ok, () => { close(); onok(); }, 'main') : null;
+  const card = el('div', {className: 'card', role: 'dialog'}, el('h2', {}, title), body, el('div', {className: 'row', style: 'justify-content:flex-end;margin-top:18px'}, btn(ok ? 'Cancel' : 'Close', close), go));
+  document.body.append(el('div', {id: 'shade'}, card));
+  return go;
+}
+function chips(options, pick) {
+  const box = el('div', {className: 'row', style: 'margin:10px 0'});
+  options.forEach(([value, text], i) => {
+    const b = btn(text, () => { box.querySelectorAll('button').forEach(x => x.className = ''); b.className = 'on'; pick(value); }, i ? '' : 'on');
+    box.append(b);
+  });
+  pick(options[0][0]);
+  return box;
+}
+function field(hint) { return el('input', {placeholder: hint, ariaLabel: hint}); }
+// a window with a text box whose OK button waits for something to be typed
+function ask(title, hint, ok, onok, before = []) {
+  const input = field(hint);
+  const go = dialog(title, el('div', {}, before, input), ok, () => onok(input.value.trim()));
+  go.disabled = true;
+  input.oninput = () => go.disabled = !input.value.trim();
+  input.onkeydown = e => { if (e.key === 'Enter' && input.value.trim()) go.click(); };
+  input.focus();
+  return {go, input};
+}
+async function run(action, extra = {}) {
+  if (busy) return;
+  busy = true; document.body.className = 'busy';
+  const say = (text, i = 0) => { const p = el('div', {className: 'line'}, text); p.style.animationDelay = i * 40 + 'ms'; log.append(p); log.scrollTop = log.scrollHeight; };
+  say('> gitship ' + action + (extra.kind ? ' ' + extra.kind : ''));
+  try {
+    const r = await api('run', {path: project, action, ...extra});
+    r.output.split('\n').filter(x => x.trim()).forEach(say);
+    toast(r.ok ? 'Done' : 'That did not work - see what gitship did below', r.ok);
+  } catch (e) { say(e.message); toast(e.message, false); }
+  busy = false; document.body.className = '';
+  home(false);
+}
+async function save() {
+  let kind = '', safe = false;
+  const scan = el('p', {className: 'mute'}, 'Checking for passwords, keys and downloads…');
+  const files = el('table', {}, state.changed.slice(0, 15).map(f => el('tr', {}, el('td', {style: 'width:80px'}, f.word), el('td', {}, f.path))));
+  const {go, input} = ask('Save my changes', 'What did you change?', 'Save and send', text => run('save', {text: kind + text}),
+    [files, state.changed.length > 15 && el('p', {className: 'mute'}, '… and ' + (state.changed.length - 15) + ' more'), scan,
+     chips([['fix: ', 'A fix'], ['feat: ', 'A new feature'], ['docs: ', 'Notes'], ['', 'Something else']], v => kind = v)]);
+  const ready = () => go.disabled = !safe || !input.value.trim();
+  input.oninput = ready;
+  let found;
+  try { const r = await api('scan?path=' + encodeURIComponent(project)); safe = r.ok; found = r.found; } catch (e) { found = e.message; }
+  scan.textContent = safe ? '✓ No passwords, keys or downloads found' : found;
+  scan.style.cssText = safe ? 'color:var(--ok)' : 'color:var(--bad);white-space:pre-wrap';
+  scan.className = 'line'; ready();
+}
+function publish(practice) {
+  const v = state.versions; if (!v) return toast('This project is not set up for versions yet', false);
+  let kind;
+  const list = [['patch', 'A small fix → ' + v.patch], ['minor', 'A new feature → ' + v.minor], ['major', 'A big change → ' + v.major]];
+  if (v.current) list.push(['current', 'The version already in the project: ' + v.now]);
+  dialog(practice ? 'Practice run (nothing changes)' : 'Publish a new version', el('div', {}, el('p', {}, 'Version now: ' + v.now), chips(list, k => kind = k),
+    !practice && el('p', {style: 'color:var(--warn)'}, 'Publishing cannot be quietly taken back.')), practice ? 'Try it' : 'Publish', () => run('release', {kind, practice}));
+}
+function undo() {
+  let kind;
+  dialog('Undo something', chips([['aside', 'Put unsaved changes aside'], ['back', 'Bring them back'], ['last', 'Undo my last save']], k => kind = k), 'Undo', () => run('undo', {kind}));
+}
+function setup() {
+  let priv;
+  const name = field('Name on GitHub (empty: the folder’s name)');
+  dialog('Put this project on GitHub', el('div', {}, name, chips([['1', 'Only me (private)'], ['', 'Everyone (public)']], v => priv = !!v)),
+    'Create and send', () => run('setup', {private: priv, text: name.value}));
+}
+const ACTIONS = {save, start: () => ask('Start a separate copy', 'Describe the change, for example: login page fix', 'Start', text => run('start', {text})), setup,
+  finish: () => dialog('Finish my change', el('p', {}, 'Sends your change to GitHub, waits for its checks and adds it to the main copy.'), 'Finish', () => run('finish'))};
+const TITLES = {setup: ['Put it on GitHub', 'It is not there yet.'], save: ['Save your changes', 'Some work is not on GitHub yet.'],
+  finish: ['Finish your change', 'You are on a separate copy and everything is saved.'], start: ['Start a new change', 'Everything is saved and sent.']};
+const act = (title, cmd, onclick) => el('button', {className: 'act', onclick}, title, el('code', {}, 'gitship ' + cmd));
+const group = (title, ...acts) => el('div', {className: 'card'}, el('h2', {}, title), acts);
+async function home(animate = true) {
+  try { state = await api('state?path=' + encodeURIComponent(project)); } catch (e) { toast(e.message, false); return projects(); }
+  const s = state, next = s.suggest;
+  $('top').replaceChildren(el('h1', {}, 'gitship'), btn(s.name + ' ▾', projects), el('span', {className: 'mute'}, s.path),
+    el('span', {className: 'row push'}, btn('Help', async () => { const r = await api('run', {path: project, action: 'learn'}); dialog('The words', el('pre', {}, r.output)); }), btn('Quit', quit)));
+  const row = (label, value, color) => {
+    const cell = el('td', {style: color ? 'color:var(--' + color + ')' : ''}, value);
+    if (seen[label] !== undefined && seen[label] !== value) cell.className = 'flash';
+    seen[label] = value;
+    return el('tr', {}, el('td', {className: 'mute', style: 'width:110px'}, label), cell);
+  };
+  const status = el('div', {className: 'card'}, el('h2', {}, 'Where things stand'), el('table', {},
+    row('GitHub', s.remote || 'not on GitHub yet', s.remote ? 'blue' : 'warn'),
+    row('Working on', s.branch ? s.branch + (s.branch === s.main ? ', the main copy' : ', a separate copy') : '-'),
+    row('Not saved', s.changed.length ? s.changed.length + ' file(s) changed' : 'nothing', s.changed.length ? 'warn' : 'ok'),
+    row('Sent', !s.setUp ? '-' : s.offGitHub ? 'this copy is not on GitHub' : s.unsent ? s.unsent + ' save(s) only here' : 'everything is on GitHub', s.setUp && !s.unsent && !s.offGitHub ? 'ok' : ''),
+    row('Published', s.lastTag || 'no version yet')));
+  const suggestion = el('div', {className: 'card', style: 'border:2px solid var(--blue)'}, el('div', {className: 'mute'}, 'SUGGESTED NOW'),
+    el('h2', {}, TITLES[next][0]), el('p', {className: 'mute'}, TITLES[next][1]), btn(TITLES[next][0], ACTIONS[next], 'main'));
+  const groups = !s.setUp ? [group('Get started', act('Put this project on GitHub', 'setup', setup))] : [
+    group('Every day', act('Save my changes', 'save', save), act('Start a separate copy', 'start', ACTIONS.start), act('Finish my change', 'finish', ACTIONS.finish), act('Get the latest', 'sync', () => run('sync'))),
+    group('Versions', act('Publish a new version', 'release', () => publish(false)), act('Practice run first', 'release -DryRun', () => publish(true))),
+    group('This project', act('Undo something', 'undo', undo), act('Check for problems', 'check', () => run('check')),
+      act('Settings', 'settings', () => dialog('Settings', el('p', {}, 'For now, change settings in a terminal: gitship settings'))), act('Report a problem', 'report', () => run('report')))];
+  const nodes = [el('div', {className: 'grid'}, status, suggestion), el('div', {className: 'grid'}, groups), el('div', {}, el('h2', {}, 'What gitship did'), log)];
+  if (animate) view(...nodes); else { $('main').className = ''; $('main').replaceChildren(...nodes); }
+}
+async function open(path, create) {
+  try { const r = await api('open', {path, create}); if (r.path !== project) { seen = {}; log.replaceChildren(); } project = r.path; home(); }
+  catch (e) { toast(e.message, false); }
+}
+async function projects() {
+  let r;
+  try { r = await api('projects'); } catch (e) { return view(el('p', {}, e.message)); }
+  canBrowse = r.browse;
+  $('top').replaceChildren(el('h1', {}, 'gitship'), el('span', {className: 'row push'}, btn('Quit', quit)));
+  const path = field('Paste a folder path');
+  path.onkeydown = e => { if (e.key === 'Enter') open(path.value); };
+  view(el('h2', {}, 'Which project do you want to work on?'),
+    ...r.recent.map((p, i) => el('div', {className: 'card row', style: 'margin-bottom:10px'}, el('div', {}, el('b', {}, p.name), el('div', {className: 'mute'}, p.path)), el('span', {className: 'push'}, btn('Open', () => open(p.path), i ? '' : 'main')))),
+    el('div', {className: 'card'}, el('h2', {}, 'Another one'), path, el('div', {className: 'row', style: 'margin-top:12px'}, btn('Open', () => open(path.value)),
+      canBrowse && btn('Browse…', async () => { const b = await api('browse', {}); if (b.path) open(b.path); }),
+      btn('Start a brand-new project', () => ask('Start a brand-new project', 'Path of the new folder', 'Create', text => open(text, true))))));
+}
+async function quit() {
+  try { await api('quit', {}); } catch {}
+  $('top').replaceChildren(); view(el('h2', {}, 'gitship is closed. You can close this tab.'));
+}
+addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+addEventListener('focus', () => { if (project && !busy && !$('shade')) home(false); });
+setInterval(() => api('projects').catch(() => {}), 60000);
+projects();
+</script>
+</html>

@@ -14,7 +14,8 @@ same() {  # name, folder to run in, arguments
   local a ra b rb
   a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
   b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
-  a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
+  b=$(printf '%s\n' "$b" | grep -v '^  gitship ui ')  # only the Go version has the page
+  a=${a//1.3.1/V}; b=${b//2.1.0-dev/V}
   if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; note "$name (exit $ra/$rb)
 $(diff <(echo "$a") <(echo "$b"))"; fi
 }

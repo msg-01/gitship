@@ -10,7 +10,7 @@ import (
 )
 
 // version is set by build.sh when the downloads are made.
-var version = "2.0.0-dev"
+var version = "2.1.0-dev"
 
 //go:embed help.txt
 var helpText string
@@ -28,6 +28,7 @@ func step(text string) { paint("96", "==> "+text) }
 func showHelp() {
 	fmt.Println("gitship " + version + " - an easy way to put any project on GitHub and keep it organised")
 	fmt.Print(helpText)
+	fmt.Println("  gitship ui              the same things as a page in your browser")
 }
 
 func main() {
@@ -110,6 +111,8 @@ func main() {
 		err = menu(findRoot(path))
 	case command == "learn":
 		learn()
+	case command == "ui":
+		err = ui()
 	case command == "install":
 		err = install()
 	default:
