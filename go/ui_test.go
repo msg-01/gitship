@@ -30,6 +30,18 @@ func TestUIGate(t *testing.T) {
 	}
 }
 
+// Quit sends nothing, which must count as an empty request.
+func TestUIQuitWithoutBody(t *testing.T) {
+	s := &uiServer{token: "secret", host: "127.0.0.1:5000", quit: make(chan struct{})}
+	r := httptest.NewRequest("POST", "http://127.0.0.1:5000/api/quit", nil)
+	r.Header.Set("X-Gitship-Token", "secret")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Errorf("got %d: %s", w.Code, w.Body)
+	}
+}
+
 // Typed text must never be read as a flag.
 func TestUIArgs(t *testing.T) {
 	got, err := uiArgs(uiRequest{Action: "save", Text: "-Path /etc", Path: "/p"})

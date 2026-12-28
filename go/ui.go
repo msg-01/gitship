@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -203,7 +204,7 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.seen.Store(time.Now().Unix())
 	var q uiRequest
 	if r.Method == http.MethodPost {
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&q); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&q); err != nil && !errors.Is(err, io.EOF) { // no body is an empty request
 			fail(errors.New("Bad request."))
 			return
 		}

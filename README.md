@@ -2,7 +2,7 @@
 
 **Put your project on GitHub without learning git.**
 
-gitship is a guided tool for Windows, macOS and Linux. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely. It is one small program (under 3 MB): you need only Git and the GitHub tool beside it.
+gitship is a guided tool for Windows, macOS and Linux. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely. It is one small program (under 6 MB): you need only Git and the GitHub tool beside it.
 
 ```text
 === gitship ===
