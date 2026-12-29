@@ -18,6 +18,12 @@ button{cursor:pointer;font-weight:600;transition:transform .12s,background-color
 button:hover{border-color:var(--blue)}button:active{transform:scale(.96)}button:disabled{opacity:.45;cursor:default}
 button.main,button.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .act{display:block;width:100%;text-align:left;margin-top:8px}.act code{display:block;font-weight:400;font-size:11.5px;color:var(--mute)}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+h3{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--mute);border-bottom:1px solid var(--line);margin:16px 0 8px}
+.set{display:grid;grid-template-columns:minmax(150px,230px) 1fr;gap:12px;align-items:center;margin-bottom:8px}@media(max-width:600px){.set{grid-template-columns:1fr}}
+.chip{display:inline-flex;gap:6px;align-items:center;padding:3px 6px 3px 12px;border:1px solid var(--blue);border-radius:999px;word-break:break-all;transition:opacity .18s,transform .18s}.chip button{border:0;background:none;padding:0 6px}
+.chip.new{animation:pop .28s cubic-bezier(.2,1.3,.4,1) both}.chip.gone{opacity:0;transform:scale(.7)}
+.switch{width:46px;height:26px;padding:0;border-radius:999px;background:var(--line);position:relative}.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .22s cubic-bezier(.2,1.3,.4,1)}.switch.on::after{transform:translateX(20px)}
 input{width:100%;border-width:2px}input:focus{outline:0;border-color:var(--blue)}
 table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top;word-break:break-all}
 pre{background:#14171c;color:#e4e7eb;border-radius:10px;padding:14px 18px;min-height:110px;max-height:320px;overflow:auto;white-space:pre-wrap;font:12.5px/1.6 Consolas,monospace;margin:0}
@@ -76,7 +82,7 @@ function close() {
 }
 function dialog(title, body, ok, onok) {
   close();
-  const go = ok ? btn(ok, () => { close(); onok(); }, 'main') : null;
+  const go = ok ? btn(ok, () => { if (onok) { close(); onok(); } }, 'main') : null;
   const card = el('div', {className: 'card', role: 'dialog'}, el('h2', {}, title), body, el('div', {className: 'row', style: 'justify-content:flex-end;margin-top:18px'}, btn(ok ? 'Cancel' : 'Close', close), go));
   document.body.append(el('div', {id: 'shade'}, card));
   return go;
@@ -147,6 +153,51 @@ function setup() {
   dialog('Put this project on GitHub', el('div', {}, name, chips([['1', 'Only me (private)'], ['', 'Everyone (public)']], v => priv = !!v)),
     'Create and send', () => run('setup', {private: priv, text: name.value}));
 }
+// a row of removable items with a box to add one
+function items(list, hint) {
+  const box = el('div', {className: 'row'});
+  const input = field(hint); input.style.cssText = 'width:200px;padding:5px 10px';
+  const add = () => { const v = input.value.trim(); if (v) { list.push(v); input.value = ''; draw(v); input.focus(); } };
+  input.onkeydown = e => { if (e.key === 'Enter') add(); };
+  function draw(fresh) {
+    box.replaceChildren(...list.map((v, i) => {
+      const chip = el('span', {className: 'chip' + (v === fresh ? ' new' : '')}, v,
+        el('button', {title: 'Remove ' + v, ariaLabel: 'Remove ' + v, onclick: () => { chip.classList.add('gone'); setTimeout(() => { list.splice(list.indexOf(v), 1); draw(); }, 180); }}, '×'));
+      return chip;
+    }), input, btn('+ Add', add));
+  }
+  draw();
+  return box;
+}
+async function settings() {
+  let s;
+  try { s = await api('settings?path=' + encodeURIComponent(project)); } catch (e) { return toast(e.message, false); }
+  const allowed = s.allow.length, had = s.allow.join('\n');
+  const text = (key, hint) => { const i = field(hint); i.value = s[key]; i.oninput = () => { s[key] = i.value; ready(); }; return i; };
+  const type = el('select', {onchange: () => s.type = type.value}, s.types.map(t => el('option', {value: t.id, selected: t.id === s.type}, t.name)));
+  const log_ = el('button', {className: 'switch' + (s.changelog ? ' on' : ''), role: 'switch', ariaLabel: 'Keep a changelog', ariaChecked: s.changelog});
+  log_.onclick = () => { s.changelog = !s.changelog; log_.classList.toggle('on', s.changelog); log_.ariaChecked = s.changelog; };
+  const files = el('div', {});
+  const ready = () => files.replaceChildren(s.build.trim() ? items(s.artifacts, 'dist/tool.zip') : el('span', {className: 'mute'}, 'set a build command first'));
+  const row = (label, control) => el('div', {className: 'set'}, el('span', {}, label), control);
+  const body = el('div', {},
+    el('h3', {}, 'Project'), row('Project type', type), row('Main branch', text('branch', 'main')), row('Version tags start with', text('tagPrefix', 'nothing')), row('Keep a changelog', log_),
+    el('h3', {}, 'Checks'), row('Before every save and publish', items(s.checks, 'npm test')), row('GitHub checks the main copy waits for', items(s.requiredChecks, 'Checks')),
+    el('h3', {}, 'Publishing'), row('Build when publishing', text('build', 'nothing')), row('Files to attach to a release', files), row('Run after publishing', text('afterRelease', 'nothing')),
+    el('h3', {}, 'Safety'), row('Files the safety scan may skip', items(s.allow, '*.sample')), el('p', {style: 'color:var(--warn);font-size:13px'}, 'Files listed here are not checked for passwords and keys.'));
+  ready();
+  const send = async () => {
+    if (!s.build.trim()) s.artifacts = [];
+    try { const r = await api('settings', {path: project, settings: s}); close(); toast(r.said, true); home(false); }
+    catch (e) { toast(e.message, false); }
+  };
+  // the window stays open until the values are accepted
+  dialog('Settings for ' + state.name, body, 'Save changes', null);
+  $('shade').querySelector('button.main').onclick = () => {
+    const risky = s.allow.join('\n') !== had && s.allow.length >= allowed && s.allow.length;
+    if (!risky || confirm('Files on the skip list are NOT checked for passwords and keys. Save anyway?')) send();
+  };
+}
 const ACTIONS = {save, start: () => ask('Start a separate copy', 'Describe the change, for example: login page fix', 'Start', text => run('start', {text})), setup,
   finish: () => dialog('Finish my change', el('p', {}, 'Sends your change to GitHub, waits for its checks and adds it to the main copy.'), 'Finish', () => run('finish'))};
 const TITLES = {setup: ['Put it on GitHub', 'It is not there yet.'], save: ['Save your changes', 'Some work is not on GitHub yet.'],
@@ -176,7 +227,7 @@ async function home(animate = true) {
     group('Every day', act('Save my changes', 'save', save), act('Start a separate copy', 'start', ACTIONS.start), act('Finish my change', 'finish', ACTIONS.finish), act('Get the latest', 'sync', () => run('sync'))),
     group('Versions', act('Publish a new version', 'release', () => publish(false)), act('Practice run first', 'release -DryRun', () => publish(true))),
     group('This project', act('Undo something', 'undo', undo), act('Check for problems', 'check', () => run('check')),
-      act('Settings', 'settings', () => dialog('Settings', el('p', {}, 'For now, change settings in a terminal: gitship settings'))), act('Report a problem', 'report', () => run('report')))];
+      act('Settings', 'settings', settings), act('Report a problem', 'report', () => run('report')))];
   const nodes = [el('div', {className: 'grid'}, status, suggestion), el('div', {className: 'grid'}, groups), el('div', {}, el('h2', {}, 'What gitship did'), log)];
   if (animate) view(...nodes); else { $('main').className = ''; $('main').replaceChildren(...nodes); }
 }

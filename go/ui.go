@@ -32,6 +32,7 @@ var uiPage []byte
 type uiRequest struct {
 	Path, Action, Text, Kind  string
 	Practice, Private, Create bool
+	Settings                  uiSettings
 }
 
 type uiServer struct {
@@ -231,6 +232,23 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(err)
 		} else {
 			reply(200, st)
+		}
+	case "GET /api/settings":
+		if v, err := readSettings(r.URL.Query().Get("path")); err != nil {
+			fail(err)
+		} else {
+			reply(200, v)
+		}
+	case "POST /api/settings":
+		if !s.busy.TryLock() {
+			fail(errors.New("gitship is still busy with the last action."))
+			return
+		}
+		defer s.busy.Unlock()
+		if said, err := writeSettings(q.Path, q.Settings); err != nil {
+			fail(err)
+		} else {
+			reply(200, map[string]string{"said": said})
 		}
 	case "POST /api/open":
 		if path, err := openProject(q.Path, q.Create); err != nil {
