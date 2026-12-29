@@ -23,9 +23,12 @@ table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px s
 pre{background:#14171c;color:#e4e7eb;border-radius:10px;padding:14px 18px;min-height:110px;max-height:320px;overflow:auto;white-space:pre-wrap;font:12.5px/1.6 Consolas,monospace;margin:0}
 #bar{position:fixed;top:0;left:0;height:3px;width:30%;background:var(--blue);opacity:0;transition:opacity .2s}
 .busy #bar{opacity:1;animation:slide 1.1s ease-in-out infinite}
-#shade{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:18px;animation:fade .18s both}
-#shade .card{width:min(640px,100%);max-height:100%;overflow:auto;animation:pop .28s cubic-bezier(.2,1.3,.4,1) both}
-#shade.out{animation:fade .18s reverse forwards}#shade.out .card{animation:pop .18s reverse forwards}
+#shade,.out{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;padding:18px}
+#shade .card,.out .card{width:min(640px,100%);max-height:100%;overflow:auto}
+#shade{animation:fade .18s both}#shade .card{animation:pop .28s cubic-bezier(.2,1.3,.4,1) both}
+/* leaving uses its own keyframes: reversing the entering ones would not restart them */
+.out{pointer-events:none;animation:fadeout .2s both}.out .card{animation:popout .2s both}
+@keyframes fadeout{to{opacity:0}}@keyframes popout{to{opacity:0;transform:scale(.94) translateY(8px)}}
 #toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,150%);opacity:0;padding:11px 20px;border-radius:999px;color:#fff;font-weight:600;transition:transform .35s cubic-bezier(.2,1.3,.4,1),opacity .25s}
 #toast.show{transform:translate(-50%,0);opacity:1}
 .enter>*{animation:rise .35s ease-out both}.line{animation:in .3s ease-out both}.flash{animation:flash .9s}
@@ -68,8 +71,8 @@ function view(...nodes) {
 }
 function close() {
   const s = $('shade'); if (!s) return;
-  s.removeAttribute('id'); s.className = 'out'; s.id = 'gone'; s.style.cssText = 'position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:opacity .18s;opacity:0';
-  setTimeout(() => s.remove(), 190);
+  s.removeAttribute('id'); s.className = 'out';
+  setTimeout(() => s.remove(), 200);
 }
 function dialog(title, body, ok, onok) {
   close();
