@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.1.0
+- `gitship ui`: the everyday commands and settings as a page in your browser.
+
 ## 2.0.0
 - Rewritten in Go as one small program for Windows, macOS and Linux. Same commands, screens and settings.
 - The workflows gitship writes use actions that run on Node 24.

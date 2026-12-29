@@ -2,7 +2,7 @@
 
 **Put your project on GitHub without learning git.**
 
-gitship is a guided tool for Windows, macOS and Linux. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely. It is one small program (under 3 MB): you need only Git and the GitHub tool beside it.
+gitship is a guided tool for Windows, macOS and Linux. It asks which project, asks what you want to do, explains it in plain words, and does the git and GitHub work safely. It is one small program (under 6 MB): you need only Git and the GitHub tool beside it.
 
 ```text
 === gitship ===
@@ -54,6 +54,8 @@ People with a folder of work who are new to GitHub. It works for Go, Node.js, Py
 ```
 
 The files are not signed. If Windows says it protected your PC, choose **More info**, then **Run anyway**. If macOS refuses to open it, run `xattr -d com.apple.quarantine gitship` first.
+
+**Prefer buttons?** `gitship ui` opens the same things as a page in your browser (from 2.1.0). Only your own computer can reach it.
 
 **4. Start it.** On Windows, double-click the **gitship** icon on your Desktop. On macOS and Linux, open a new terminal and type `gitship`.
 

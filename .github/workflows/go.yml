@@ -87,4 +87,11 @@ jobs:
           echo 0 | ../gitship-go.exe settings
           echo 0 | ../gitship-go.exe menu -Path .
           ../gitship-go.exe learn
+          # the page: start it, run a check through it, and close it
+          GITSHIP_NO_BROWSER=1 ../gitship-go.exe ui > ../ui.out 2>&1 &
+          for i in $(seq 1 20); do url=$(grep -o 'http://[^ ]*' ../ui.out) && break; sleep 1; done
+          host=${url%/?t=*}; token=${url#*t=}
+          curl -sf -H "X-Gitship-Token: $token" -d "{\"path\":\"$(cygpath -m "$PWD")\",\"action\":\"check\"}" "$host/api/run" | tee ../run.out
+          grep -q '"ok":true' ../run.out
+          curl -sf -X POST -H "X-Gitship-Token: $token" "$host/api/quit"
           test -f .github/workflows/ci.yml && grep -qx '/sample' .gitignore
