@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -30,7 +31,12 @@ func ask(question string) bool {
 
 func detect(root string) (config, error) {
 	c := defaults()
-	for _, k := range kinds {
+	all, problems := allKinds()
+	for _, p := range problems {
+		paint("93", "!!  Skipped a "+p)
+		logLine("skipped a " + p)
+	}
+	for _, k := range all {
 		if k.detect(root) {
 			c.Type = k.id
 			if err := k.fill(root, &c); err != nil {
@@ -174,7 +180,11 @@ func initProject(root string, quiet bool) error {
 		add("README.md", "# "+filepath.Base(root)+"\n\nDescribe your project here.\n")
 	}
 	if !haveFlows {
-		add(".github/workflows/ci.yml", strings.ReplaceAll(template(k.ci), "__BRANCH__", c.Branch))
+		flow := k.workflow
+		if flow == "" {
+			flow = template(cmp.Or(k.ci, "ci-generic.yml"))
+		}
+		add(".github/workflows/ci.yml", strings.ReplaceAll(flow, "__BRANCH__", c.Branch))
 	}
 	if !haveRelease {
 		add(".github/workflows/release.yml", strings.ReplaceAll(template("release.yml"), "__TAG_GLOB__", c.TagPrefix+"*"))

@@ -65,6 +65,10 @@ func doctor(root string) error {
 	} else {
 		warn("no .gitship.json yet - run:  gitship init")
 	}
+	_, broken := allKinds()
+	for _, p := range broken {
+		warn("skipped a " + p)
+	}
 	if have("git") && insideRepo(root) {
 		good("it is a git repository")
 		if hasRemote(root) {

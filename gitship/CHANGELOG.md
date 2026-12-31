@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- Project packs: a kind of project is now a folder with `pack.json` and `ci.yml`. Put your own in `my-packs` in gitship's folder.
+- Rust projects are recognised.
+
 ## 2.0.1
 - **About screen:** `gitship about`, or `A` in Settings: version, who made it, what is new, and the project page.
 - **Check for updates** there. It asks first, verifies the download, and keeps your old version so you can go back.

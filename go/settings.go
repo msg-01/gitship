@@ -218,7 +218,8 @@ func changeSetting(root, choice string, c config, buildText string, arts []strin
 	switch choice {
 	case "1":
 		var ids, names []string
-		for _, k := range kinds {
+		all, _ := allKinds()
+		for _, k := range all {
 			ids, names = append(ids, k.id), append(names, k.name)
 		}
 		ids, names = append(ids, "generic"), append(names, "general (anything else)")
