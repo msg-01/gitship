@@ -27,4 +27,4 @@ Looking around
   gitship learn           the words explained (commit, branch, pull request ...)
 
   Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Name x repository name   -Path dir other folder
-  More:  README.md next to this script
+  More:  https://github.com/msg-01/gitship
