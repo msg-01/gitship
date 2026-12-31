@@ -3,6 +3,7 @@
 #   usage: parity.sh <go binary> [pwsh]
 GOBIN=$1; PW=${2:-pwsh}; HERE=$(cd "$(dirname "$0")" && pwd); PS=$HERE/../gitship/gitship.ps1
 T=$(mktemp -d); export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null NO_COLOR=1
+mkdir -p $HOME/.config/gitship; echo '{"newProjectsPrivate":false}' > $HOME/.config/gitship/settings.json  # the old version suggests public
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export GIT_AUTHOR_DATE='2025-01-01T12:00:00Z' GIT_COMMITTER_DATE='2025-01-01T12:00:00Z'
 mkdir -p $HOME $T/bin; printf '#!/bin/sh\necho "gh $* (in $(basename "$PWD"))"\n' > $T/bin/gh; chmod +x $T/bin/gh; export PATH=$T/bin:$PATH

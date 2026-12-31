@@ -106,6 +106,8 @@ func initProject(root string, quiet bool) error {
 		if c, err = detect(root); err != nil {
 			return err
 		}
+		g, _ := loadGlobals()
+		c.Branch = g.Branch // for new projects only
 		fmt.Println("    It looks like a " + kindOf(c.Type).name + " project.")
 		for _, v := range c.VersionFiles {
 			fmt.Println("    The version number is written in: " + v.Path)

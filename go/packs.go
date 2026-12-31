@@ -107,7 +107,8 @@ func allKinds() (all []kind, problems []string) {
 		}
 	}
 	load(builtInPacks, "packs", "built-in pack ")
-	mine := filepath.Join(dataDir(), "my-packs")
+	g, _ := loadGlobals()
+	mine := g.packsFolder()
 	load(os.DirFS(mine), ".", "pack "+mine+string(filepath.Separator))
 	all = slices.Clone(kinds)
 	for i, k := range all {

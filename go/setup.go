@@ -209,13 +209,21 @@ func setup(root string) error {
 				repo = prompt("Name for the project on GitHub", repo)
 			}
 			if !private {
-				switch choose("Who should be able to see this project on GitHub?", []string{"Everyone (public) - anyone can read the code", "Only me (private) - nobody else can see it"}, 1) {
+				suggested := 1
+				if g, _ := loadGlobals(); g.Private {
+					suggested = 2
+				}
+				switch choose("Who should be able to see this project on GitHub?", []string{"Everyone (public) - anyone can read the code", "Only me (private) - nobody else can see it"}, suggested) {
 				case 0:
 					return errors.New("Stopped. Nothing was created.")
+				case 1:
+					private = false
 				case 2:
 					private = true
 				}
 			}
+		} else if g, _ := loadGlobals(); g.Private {
+			private = true
 		}
 		if private {
 			visibility, word = "--private", "private (only you can see it)"

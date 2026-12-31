@@ -44,13 +44,15 @@ func loadRecent() (out []string) {
 }
 
 func rememberProject(dir string) {
+	g, _ := loadGlobals()
+	limit := g.Recent
 	full, err := filepath.Abs(dir)
 	if err != nil {
 		return
 	}
 	all := []string{quote(full)}
 	for _, p := range loadRecent() {
-		if !strings.EqualFold(p, full) && len(all) < 8 {
+		if !strings.EqualFold(p, full) && len(all) < limit {
 			all = append(all, quote(p))
 		}
 	}
@@ -241,7 +243,7 @@ func runChoice(root, choice string) error {
 	case "4":
 		return finish(root)
 	case "5":
-		if ask("Do a practice run first - it shows what would happen and changes nothing?") {
+		if g, _ := loadGlobals(); g.AskTry && ask("Do a practice run first - it shows what would happen and changes nothing?") {
 			dryRun = true
 		}
 		defer func() { dryRun = false }()
