@@ -123,6 +123,10 @@ func (v semver) next(kind string) semver {
 
 // findVersion returns a version file's text and where the number sits in it.
 func findVersion(root string, f versionFile) (string, []int, error) {
+	// the settings may come from a downloaded project, so never leave its folder
+	if !filepath.IsLocal(f.Path) {
+		return "", nil, errors.New("The version file " + f.Path + " (from .gitship.json) is outside the project.")
+	}
 	text, err := readText(filepath.Join(root, f.Path))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil, errors.New("The version file " + f.Path + " (from .gitship.json) does not exist.")

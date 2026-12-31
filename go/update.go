@@ -126,7 +126,8 @@ func checkForUpdates() error {
 	}
 	paint("92", "  ok  updated to "+theirs.String()+". Your old version is kept: About, then 4.")
 	fmt.Println("  Close this window and open gitship again to use it.")
-	os.Exit(0) // the file that is running is now the old one
+	os.RemoveAll(tmp) // os.Exit skips the deferred one
+	os.Exit(0)        // the file that is running is now the old one
 	return nil
 }
 
