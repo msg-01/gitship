@@ -15,7 +15,7 @@ same() {  # name, folder to run in, arguments
   local a ra b rb
   a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
   b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
-  b=$(printf '%s\n' "$b" | grep -v '^  gitship about ')  # new in 2.0.1
+  b=$(printf '%s\n' "$b" | grep -vE '^  gitship (about|clone|history) ')  # new in 2.0.1
   a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
   if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; note "$name (exit $ra/$rb)
 $(diff <(echo "$a") <(echo "$b"))"; fi

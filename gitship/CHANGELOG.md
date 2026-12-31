@@ -2,7 +2,9 @@
 
 ## Unreleased
 - Project packs: a kind of project is now a folder with `pack.json` and `ci.yml`. Put your own in `my-packs` in gitship's folder.
-- Rust projects are recognised.
+- Rust, .NET, Java (Maven), PHP and Docker projects are recognised.
+- Get a project from GitHub (`G` on the start screen, or `gitship clone`).
+- History, and bring back a file (`gitship history`).
 - Settings: make a project public or private (public is checked for secrets first), and set its short description.
 - Settings for all your projects (`G` in Settings).
 - Changed: new projects on GitHub are private unless you choose otherwise.

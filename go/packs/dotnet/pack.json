@@ -1,0 +1,3 @@
+{ "id": "dotnet", "name": ".NET", "detect": { "files": ["*.sln", "*.csproj"] },
+  "version": [{ "path": "*.csproj", "pattern": "<Version>(\\d+\\.\\d+\\.\\d+)</Version>" }],
+  "checks": ["dotnet format --verify-no-changes", "dotnet test"], "ignore": ["bin/", "obj/"], "dependabot": "nuget" }

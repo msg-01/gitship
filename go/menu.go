@@ -154,6 +154,7 @@ func chooseProject() (string, error) {
 		for i, l := range labels {
 			fmt.Printf("  %d  %s\n", len(paths)+i+1, l)
 		}
+		fmt.Println("  G  Get one from GitHub")
 		fmt.Println("  0  Quit")
 		question, fallback := "Type a number, or paste the folder path", ""
 		if len(paths) > 0 {
@@ -174,7 +175,12 @@ func chooseProject() (string, error) {
 		}
 		var picked string
 		var err error
-		if n, parseErr := strconv.Atoi(answer); parseErr != nil {
+		if strings.EqualFold(answer, "g") {
+			if picked, err = cloneProject(""); err != nil {
+				paint("91", "Problem: "+err.Error())
+				picked, err = "", nil
+			}
+		} else if n, parseErr := strconv.Atoi(answer); parseErr != nil {
 			picked, err = usePath(answer, false)
 		} else if n < 1 || n > len(paths)+len(labels) {
 			paint("93", "  That number is not on the list.")
@@ -215,6 +221,7 @@ var menuItems = []menuItem{
 	{"8", "This project", "github", "Undo something"},
 	{"9", "This project", "github", "Check my project for problems"},
 	{"S", "This project", "github", "Settings - change how gitship treats this project"},
+	{"H", "This project", "more", "History, and bring back a file"},
 	{"10", "Help", "more", "Is my computer ready?"},
 	{"11", "Help", "more", "Explain the words (commit, branch ...)"},
 	{"R", "Help", "more", "Copy a report to paste into an issue when something goes wrong"},
@@ -262,6 +269,8 @@ func runChoice(root, choice string) error {
 		learn()
 	case "S":
 		return settings(root)
+	case "H":
+		return history(root)
 	case "R":
 		return report(root)
 	default:

@@ -1,0 +1,3 @@
+{ "id": "php", "name": "PHP", "detect": { "files": ["composer.json"] },
+  "version": [{ "path": "composer.json", "pattern": "\"version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\"" }],
+  "checks": ["composer validate"], "ignore": ["vendor/"], "dependabot": "composer" }

@@ -78,9 +78,21 @@ func readPack(dir fs.FS, folder string) (kind, error) {
 			})
 		},
 		fill: func(root string, c *config) error {
+			entries, _ := os.ReadDir(root)
 			for _, v := range p.Version {
-				if text, err := readText(filepath.Join(root, v.Path)); err == nil && regexp.MustCompile(v.Pattern).MatchString(text) {
-					c.VersionFiles = append(c.VersionFiles, v)
+				files := []string{v.Path}
+				if strings.ContainsAny(v.Path, "*?[") { // a name pattern, for the top folder
+					files = nil
+					for _, e := range entries {
+						if ok, _ := path.Match(v.Path, e.Name()); ok {
+							files = append(files, e.Name())
+						}
+					}
+				}
+				for _, file := range files {
+					if text, err := readText(filepath.Join(root, file)); err == nil && regexp.MustCompile(v.Pattern).MatchString(text) {
+						c.VersionFiles = append(c.VersionFiles, versionFile{Path: file, Pattern: v.Pattern})
+					}
 				}
 			}
 			c.Checks = append(c.Checks, p.Checks...)
@@ -121,6 +133,12 @@ func allKinds() (all []kind, problems []string) {
 	for _, k := range packs {
 		all = append(all, k)
 	}
-	sort.Slice(all[first:], func(i, j int) bool { return all[first+i].name < all[first+j].name })
+	sort.Slice(all[first:], func(i, j int) bool {
+		a, b := all[first+i], all[first+j]
+		if (a.id == "docker") != (b.id == "docker") {
+			return b.id == "docker" // many projects have a Dockerfile, so it is tried last
+		}
+		return a.name < b.name
+	})
 	return all, problems
 }
