@@ -27,10 +27,11 @@ func ghAnswer(root string, args ...string) ([]byte, error) {
 
 // onGitHub returns nil, nil for a project that is not on GitHub yet.
 func onGitHub(root string) (*ghRepo, error) {
-	if _, ok := git(root, "remote", "get-url", "origin"); !ok || !insideRepo(root) {
+	origin, ok := git(root, "remote", "get-url", "origin")
+	if !ok || !insideRepo(root) {
 		return nil, nil
 	}
-	out, err := ghAnswer(root, "repo", "view", "--json", "nameWithOwner,visibility,description")
+	out, err := ghAnswer(root, "repo", "view", origin, "--json", "nameWithOwner,visibility,description")
 	if err != nil {
 		return nil, err
 	}

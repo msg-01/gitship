@@ -63,8 +63,11 @@ func scanHistory(top string, c config, revs []string) (found []string, err error
 	if err := cat.Start(); err != nil {
 		return nil, err
 	}
-	defer cat.Wait()
 	in := bufio.NewReader(pipe)
+	defer func() {
+		io.Copy(io.Discard, in) // Wait hangs while git still has something to say
+		cat.Wait()
+	}()
 	for _, v := range wanted {
 		header, err := in.ReadString('\n')
 		f := strings.Fields(header)

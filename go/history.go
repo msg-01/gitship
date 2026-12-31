@@ -83,7 +83,10 @@ func bringBack(top, hash string) error {
 		return nil
 	}
 	spec := ":(top,literal)" + path
-	if _, err := os.Lstat(filepath.Join(top, filepath.FromSlash(path))); err == nil {
+	if info, err := os.Lstat(filepath.Join(top, filepath.FromSlash(path))); err == nil {
+		if info.IsDir() {
+			return errors.New(path + " is a folder now, so the old file cannot take its place. Nothing was changed")
+		}
 		// never write over something history cannot give back: unsaved edits, or an ignored file
 		_, tracked := git(top, "ls-files", "--error-unmatch", "--", spec)
 		status, _ := git(top, "status", "--porcelain", "--", spec)
