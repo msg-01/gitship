@@ -2,6 +2,8 @@
 
 ## Automatic tests
 - `cd go && go test ./...` - unit tests (packs, settings, replacing the program and going back).
+  It also runs whole flows with a stand-in for GitHub: updating and going back, downloading a project, history,
+  going public, and the push check (skipped where git does not run hooks).
 - `bash go/parity.sh <built gitship> pwsh` and `bash go/parity-everyday.sh <built gitship> pwsh` - the Go program and the 1.3.1
   script are given the same input with a stand-in for GitHub, and compared. Lines for new features are left out.
 - `bash gitship/tests/run.sh` - the 1.x script's own checks, described in [WHAT-THE-TESTS-CHECK.md](WHAT-THE-TESTS-CHECK.md).
