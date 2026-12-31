@@ -106,6 +106,8 @@ func main() {
 		err = report(findRoot(path))
 	case command == "settings":
 		err = settings(findRoot(path))
+	case command == "check-push": // run by the pre-push hook
+		err = checkPush(findRoot(path), kindArg, os.Stdin)
 	case command == "history":
 		err = history(findRoot(path))
 	case command == "clone":

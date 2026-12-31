@@ -40,7 +40,7 @@ func onGitHub(root string) (*ghRepo, error) {
 
 // safeToPublish checks that the files here are the files on GitHub, and that they hold no secrets.
 func safeToPublish(root string, c config) error {
-	if _, ok := git(root, "fetch", "--quiet", "origin"); !ok {
+	if _, ok := git(root, "fetch", "--quiet", "--tags", "origin"); !ok {
 		return errors.New("could not reach GitHub. Nothing was changed")
 	}
 	here, _ := git(root, "rev-parse", "HEAD")
@@ -48,7 +48,17 @@ func safeToPublish(root string, c config) error {
 	if !ok || here != there {
 		return errors.New("your copy and GitHub's main copy differ. Save or get the latest on the main copy first, so that what I check is what becomes public")
 	}
-	return secretGuard(root, c)
+	if err := secretGuard(root, c); err != nil {
+		return err
+	}
+	n, err := lookThroughHistory(root, c)
+	if err != nil {
+		return err
+	}
+	if n > 0 && readLine("Type  revoked  only if you have cancelled them") != "revoked" {
+		return errors.New("the project stays private")
+	}
+	return nil
 }
 
 func changeVisibility(root string, c config, r *ghRepo) error {
@@ -66,7 +76,7 @@ func changeVisibility(root string, c config, r *ghRepo) error {
 		if err := safeToPublish(root, c); err != nil {
 			return err
 		}
-		paint("93", "  Everyone on the internet will be able to read every file\n  and the whole history.\n  gitship checked the files you have now: nothing that looks like\n  a password or a key.\n  It does not check older history or other branches yet. Make sure\n  nothing private was ever saved.")
+		paint("93", "  Everyone on the internet will be able to read every file\n  and the whole history.\n  gitship checked the files you have now: nothing that looks like\n  a password or a key.\n  It looked at every save it has, but not at closed pull requests,\n  and it only knows common kinds of keys.")
 	} else {
 		fmt.Println("  Others will no longer see it. GitHub removes its stars and watchers.")
 	}

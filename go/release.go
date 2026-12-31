@@ -75,6 +75,11 @@ func check(root string) error {
 	}
 	fmt.Println()
 	paint("92", "All checks passed.")
+	if _, ok := git(root, "rev-parse", "HEAD"); ok && ask("Also look through every old save? It can take a while.") {
+		if _, err := lookThroughHistory(root, c); err != nil {
+			paint("93", "!!  "+err.Error())
+		}
+	}
 	return nil
 }
 

@@ -104,6 +104,21 @@ func allowed(c config, rel string) bool {
 	return false
 }
 
+// secretLines calls found for every line that looks like it holds a secret.
+func secretLines(b []byte, found func(line int, kind, secret string)) {
+	for i, line := range lines(b) {
+		for k, rx := range secretText {
+			if secret := rx.FindString(line); secret != "" {
+				found(i+1, secretKinds[k], secret)
+				break
+			}
+		}
+		if i >= 20000 {
+			break
+		}
+	}
+}
+
 // secretGuard stops when files look like they hold secrets. It never prints the secret itself.
 func secretGuard(root string, c config, only ...string) error {
 	if len(only) == 0 {
@@ -126,17 +141,9 @@ func secretGuard(root string, c config, only ...string) error {
 		if err != nil {
 			return fmt.Errorf("Could not check %s for secrets: %w", rel, err)
 		}
-		for i, line := range lines(b) {
-			for k, rx := range secretText {
-				if rx.MatchString(line) {
-					problems = append(problems, fmt.Sprintf("%s:%d  - looks like %s", rel, i+1, secretKinds[k]))
-					break
-				}
-			}
-			if i >= 20000 {
-				break
-			}
-		}
+		secretLines(b, func(line int, kind, _ string) {
+			problems = append(problems, fmt.Sprintf("%s:%d  - looks like %s", rel, line, kind))
+		})
 	}
 	if len(problems) == 0 {
 		return nil

@@ -186,6 +186,7 @@ func settings(root string) error {
 		}
 		fmt.Printf("%4d  %-40s%s\n", 11, "Who can see it on GitHub", see)
 		fmt.Printf("%4d  %-40s%s\n", 12, "Short description", about1)
+		fmt.Printf("%4d  %-40s%s\n", 13, "Check a plain git push too", pushCheckState(root))
 		fmt.Printf("      %-40s%s\n", "Version number lives in", listText(files, "(none found)"))
 		paint("90", "      (to change where the version number lives, edit .gitship.json by hand - see the guide)")
 		fmt.Println("   G  Settings for all my projects")
@@ -221,6 +222,9 @@ func settings(root string) error {
 				}
 				return changeDescription(root, c, hub)
 			}
+		}
+		if choice == "13" {
+			change = func() error { return togglePushCheck(root) }
 		}
 		if err := change(); err != nil {
 			fmt.Println()

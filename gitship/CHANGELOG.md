@@ -5,6 +5,8 @@
 - Rust, .NET, Java (Maven), PHP and Docker projects are recognised.
 - Get a project from GitHub (`G` on the start screen, or `gitship clone`).
 - History, and bring back a file (`gitship history`).
+- Secret scan of every old save: offered by Check, and always before going public.
+- Optional check on a plain `git push` (Settings, 13).
 - Settings: make a project public or private (public is checked for secrets first), and set its short description.
 - Settings for all your projects (`G` in Settings).
 - Changed: new projects on GitHub are private unless you choose otherwise.
