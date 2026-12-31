@@ -3,6 +3,7 @@
 ## Unreleased
 - Project packs: a kind of project is now a folder with `pack.json` and `ci.yml`. Put your own in `my-packs` in gitship's folder.
 - Rust projects are recognised.
+- Settings: make a project public or private (public is checked for secrets first), and set its short description.
 
 ## 2.0.1
 - **About screen:** `gitship about`, or `A` in Settings: version, who made it, what is new, and the project page.

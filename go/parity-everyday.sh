@@ -24,7 +24,7 @@ unsent() { edit; git add -A; git commit -qm 'local only'; }
 sent() { edit; ps_ save 'fix: sent' -Yes; }
 tagged() { sent; git tag v1.0.0; }
 # times and version numbers differ by nature; so do the lines naming what runs the tool
-norm() { sed -E 's/gitship [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5}/gitship TIME/; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}  //; s/(1\.3\.1|2\.0\.0-dev)/V/g; /^ *(PowerShell|System) /d; /PowerShell .*gitship/d; /^ +A  About gitship/d; /^ +5  Rust$/d; s/^( +)6  general \(anything/\15  general (anything/; /^ +gitship V/d; /^gitship +V/d; s/not valid JSON: .*/not valid JSON/; /Copied to the clipboard|Select the text above/d; /^FAILED: The version files disagree/d' "$1" 2>/dev/null; }
+norm() { sed -E 's/gitship [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{5}/gitship TIME/; s/[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8}  //; s/(1\.3\.1|2\.0\.0-dev)/V/g; /^ *(PowerShell|System) /d; /PowerShell .*gitship/d; /^ +A  About gitship/d; /^ +1[12]  (Who can see it|Short description)/d; /^ +5  Rust$/d; s/^( +)6  general \(anything/\15  general (anything/; /^ +gitship V/d; /^gitship +V/d; s/not valid JSON: .*/not valid JSON/; /Copied to the clipboard|Select the text above/d; /^FAILED: The version files disagree/d' "$1" 2>/dev/null; }
 run() {  # name, preparation, typed input, command and arguments
   local name=$1 prep=$2 typed=$3; shift 3
   local v rc
