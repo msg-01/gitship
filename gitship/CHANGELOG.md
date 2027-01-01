@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1
+- **About screen:** `gitship about`, or `A` in Settings: version, who made it, what is new, and the project page.
+- **Check for updates** there. It asks first, verifies the download, and keeps your old version so you can go back.
+- Issue forms accept 2.x.
+
+If you have 2.0.0, download this one by hand once; from then on gitship can update itself.
+
 ## 2.0.0
 - Rewritten in Go as one small program for Windows, macOS and Linux. Same commands, screens and settings.
 - The workflows gitship writes use actions that run on Node 24.

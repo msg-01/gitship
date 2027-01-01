@@ -106,6 +106,8 @@ func main() {
 		err = report(findRoot(path))
 	case command == "settings":
 		err = settings(findRoot(path))
+	case command == "about":
+		err = about()
 	case command == "menu":
 		err = menu(findRoot(path))
 	case command == "learn":

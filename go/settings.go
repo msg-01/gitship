@@ -172,8 +172,15 @@ func settings(root string) error {
 		}
 		fmt.Printf("      %-40s%s\n", "Version number lives in", listText(files, "(none found)"))
 		paint("90", "      (to change where the version number lives, edit .gitship.json by hand - see the guide)")
+		fmt.Println("   A  About gitship")
 		fmt.Println("   0  Back")
 		choice := readLine("What do you want to change? (type a number)")
+		if strings.EqualFold(choice, "a") {
+			if err := about(); err != nil {
+				return err
+			}
+			continue
+		}
 		if choice == "" || choice == "0" || strings.EqualFold(choice, "q") {
 			return nil
 		}
