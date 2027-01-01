@@ -15,6 +15,7 @@ type kind struct {
 	ignore                   []string
 	detect                   func(root string) bool
 	fill                     func(root string, c *config) error
+	workflow                 string // a pack's own CI file; empty means templates/<ci>
 }
 
 var skipDirs = map[string]bool{".git": true, "node_modules": true, "vendor": true, "dist": true, "build": true, ".venv": true, "venv": true, "__pycache__": true, ".idea": true}
@@ -88,7 +89,7 @@ var kinds = []kind{
 			firstVersion(r, c, `(?m)^\s*(?:const|var)\s+version\s*=\s*"(\d+\.\d+\.\d+)"`, `\.go$`, "_test.go")
 			c.Checks = list[string]{"go-fmt", "go vet ./...", "go test ./..."}
 			return nil
-		}},
+		}, ""},
 	{"node", "Node.js", "ci-node.yml", "npm", []string{"# node", "node_modules/", "*.log"},
 		func(r string) bool { return has(r, "package.json") },
 		func(r string, c *config) error {
@@ -116,7 +117,7 @@ var kinds = []kind{
 				c.Checks = append(c.Checks, "npm run build")
 			}
 			return nil
-		}},
+		}, ""},
 	{"python", "Python", "ci-python.yml", "pip", []string{"# python", "__pycache__/", "*.pyc", ".venv/", "venv/"},
 		func(r string) bool { return has(r, "pyproject.toml", "setup.py", "requirements.txt") },
 		func(r string, c *config) error {
@@ -127,17 +128,18 @@ var kinds = []kind{
 				c.Checks = list[string]{"python -m pytest"}
 			}
 			return nil
-		}},
+		}, ""},
 	{"appsscript", "Google Apps Script", "ci-appsscript.yml", "", []string{"# apps script", "node_modules/"},
 		func(r string) bool { return has(r, ".clasp.json") || anyFile(r, 3, `(?i)\.gs$`) },
 		func(r string, c *config) error {
 			firstVersion(r, c, `(?m)^\s*(?:const|var|let)\s+VERSION\s*=\s*['"](\d+\.\d+\.\d+)['"]`, `\.(gs|js)$`, "")
 			return nil
-		}},
+		}, ""},
 }
 
 func kindOf(id string) kind {
-	for _, k := range kinds {
+	all, _ := allKinds()
+	for _, k := range all {
 		if k.id == id {
 			return k
 		}

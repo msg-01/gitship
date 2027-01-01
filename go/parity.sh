@@ -3,6 +3,7 @@
 #   usage: parity.sh <go binary> [pwsh]
 GOBIN=$1; PW=${2:-pwsh}; HERE=$(cd "$(dirname "$0")" && pwd); PS=$HERE/../gitship/gitship.ps1
 T=$(mktemp -d); export HOME=$T/home GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null NO_COLOR=1
+mkdir -p $HOME/.config/gitship; echo '{"newProjectsPrivate":false}' > $HOME/.config/gitship/settings.json  # the old version suggests public
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 export GIT_AUTHOR_DATE='2025-01-01T12:00:00Z' GIT_COMMITTER_DATE='2025-01-01T12:00:00Z'
 mkdir -p $HOME $T/bin; printf '#!/bin/sh\necho "gh $* (in $(basename "$PWD"))"\n' > $T/bin/gh; chmod +x $T/bin/gh; export PATH=$T/bin:$PATH
@@ -14,7 +15,8 @@ same() {  # name, folder to run in, arguments
   local a ra b rb
   a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
   b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
-  b=$(printf '%s\n' "$b" | grep -v '^  gitship about ')  # new in 2.0.1
+  b=$(printf '%s\n' "$b" | grep -vE '^  gitship (about|clone|history) ')  # new since 2.0.0
+  b=$(printf '%s\n' "$b" | sed 's|^  More:  https://github.com/msg-01/gitship$|  More:  README.md next to this script|')
   a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
   if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; note "$name (exit $ra/$rb)
 $(diff <(echo "$a") <(echo "$b"))"; fi

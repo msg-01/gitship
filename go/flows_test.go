@@ -183,6 +183,84 @@ func TestFlowUpdate(t *testing.T) {
 	want(t, out, "Version      1.9.0")
 }
 
+func TestFlowDownloadedProject(t *testing.T) {
+	w := newWorld(t)
+	exe := w.build("9.0.0", exeName("gitship"))
+	key := "ghp_" + strings.Repeat("a", 36)
+	w.write("src/.gitship.json", `{"type":"generic","branch":"main","checks":["echo from-the-download"]}`)
+	w.write("src/a.txt", "one")
+	exec.Command("git", "init", "-q", "-b", "main", w.path("src")).Run()
+	save := func(msg string) { w.git("src", "add", "-A"); w.git("src", "commit", "-qm", msg) }
+	save("first")
+	w.write("src/config.py", `t = "`+key+`"`)
+	save("key")
+	os.Remove(w.path("src/config.py"))
+	save("key removed")
+	w.write("src/a.txt", "two")
+	save("second")
+
+	out, _ := run(exe, w.path("got")+"\n", "clone", "me/src")
+	want(t, out, "downloaded", "echo from-the-download")
+	project := []string{"-Path", w.path("got")}
+
+	out, _ = run(exe, "1\n1\n1\n", append([]string{"history"}, project...)...)
+	want(t, out, "is back")
+	if w.read("got/a.txt") != "one" {
+		t.Fatal("not brought back")
+	}
+	out, _ = run(exe, "1\n1\n2\n", append([]string{"history"}, project...)...)
+	want(t, out, "not saved")
+	w.git("got", "checkout", "-q", "--", ".")
+
+	head := w.git("got", "rev-parse", "HEAD")
+	c := exec.Command(exe, "check-push", "elsewhere")
+	c.Dir = w.path("got")
+	c.Stdin = strings.NewReader("refs/heads/main " + head + " refs/heads/main " + strings.Repeat("0", 40) + "\n")
+	leak, err := c.CombinedOutput()
+	if err == nil || strings.Contains(string(leak), key) {
+		t.Fatal("the push check let a key through, or printed it:\n" + string(leak))
+	}
+	want(t, string(leak), "config.py:1")
+
+	settings := append([]string{"settings"}, project...)
+	out, _ = run(exe, "11\n2\nyes\n0\n", settings...)
+	want(t, out, "stays private")
+	if strings.Contains(w.read("calls"), "repo edit") {
+		t.Fatal("changed GitHub without the word")
+	}
+	run(exe, "11\n2\nrevoked\ny\n0\n", settings...)
+	want(t, w.read("calls"), "repo edit me/p --visibility public")
+	// a fork also has an "upstream" remote, so GitHub must be asked about origin by name
+	want(t, w.read("calls"), "repo view "+w.git("got", "remote", "get-url", "origin")+" --json")
+}
+
+func TestFlowPushHook(t *testing.T) {
+	w := newWorld(t)
+	exe := w.build("9.0.0", exeName("gitship"))
+	exec.Command("git", "init", "-q", "--bare", w.path("remote.git")).Run()
+	exec.Command("git", "init", "-q", "-b", "main", w.path("p")).Run()
+	w.git("p", "remote", "add", "origin", w.path("remote.git"))
+	push := func() error { return exec.Command("git", "-C", w.path("p"), "push", "-q", "origin", "main").Run() }
+	w.write("p/.gitship.json", `{"type":"generic","branch":"main"}`)
+	w.git("p", "add", "-A")
+	w.git("p", "commit", "-qm", "one")
+	w.write("p/.git/hooks/pre-push", "#!/bin/sh\nexit 1\n")
+	if push() == nil {
+		t.Skip("git here does not run hooks")
+	}
+	os.Remove(w.path("p/.git/hooks/pre-push"))
+	run(exe, "13\ny\n0\n", "settings", "-Path", w.path("p"))
+	if err := push(); err != nil {
+		t.Fatal("a clean push was stopped", err)
+	}
+	w.write("p/config.py", `t = "ghp_`+strings.Repeat("b", 36)+`"`)
+	w.git("p", "add", "-A")
+	w.git("p", "commit", "-qm", "two")
+	if push() == nil {
+		t.Fatal("a key was pushed")
+	}
+}
+
 func TestVersionFileStaysInside(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "p")
 	os.MkdirAll(root, 0o755)

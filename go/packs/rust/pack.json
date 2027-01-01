@@ -1,0 +1,12 @@
+{
+  "id": "rust",
+  "name": "Rust",
+  "detect": { "files": ["Cargo.toml"] },
+  "version": [
+    { "path": "Cargo.toml", "pattern": "(?m)^version\\s*=\\s*\"(\\d+\\.\\d+\\.\\d+)\"" }
+  ],
+  "checks": ["cargo fmt --check", "cargo test"],
+  "ignore": ["target/"],
+  "dependabot": "cargo",
+  "ci": "ci.yml"
+}

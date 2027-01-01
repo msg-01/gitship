@@ -1,0 +1,23 @@
+# Created by gitship. Runs on every push to __BRANCH__ and on every pull request.
+name: CI
+
+on:
+  push:
+    branches: [__BRANCH__]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: composer validate

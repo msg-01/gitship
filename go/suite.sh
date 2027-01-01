@@ -4,7 +4,14 @@
 # The checks start the tool as "pwsh -File gitship.ps1"; a stand-in starts the Go program instead.
 bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 here=$(cd "$(dirname "$0")" && pwd); work=$(mktemp -d); real=${PW:-$(command -v pwsh)}
-printf '#!/bin/bash\nif [ "$1" = -NoProfile ] && [ "$2" = -File ]; then shift 3; exec "%s" "$@"; fi\nexec "%s" "$@"\n' "$bin" "$real" > "$work/pw"
+cat > "$work/pw" <<EOF
+#!/bin/bash
+# these checks expect new projects to be public, as the old version suggests
+f="\$HOME/.config/gitship/settings.json"
+[ -f "\$f" ] || { mkdir -p "\${f%/*}"; echo '{"newProjectsPrivate":false}' > "\$f"; }
+if [ "\$1" = -NoProfile ] && [ "\$2" = -File ]; then shift 3; exec "$bin" "\$@"; fi
+exec "$real" "\$@"
+EOF
 chmod +x "$work/pw"
 PW=$work/pw bash "$here/../gitship/tests/run.sh" > "$work/out" 2>&1
 # These three test how the PowerShell version is built; the Go version differs there by design.

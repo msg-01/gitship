@@ -142,6 +142,9 @@ func settings(root string) error {
 	if u := unknownKeys(root); len(u) > 0 {
 		return errors.New(".gitship.json has entries gitship does not know (" + strings.Join(u, ", ") + "). Changing settings here would remove them, so edit the file by hand instead.")
 	}
+	var hub *ghRepo
+	var hubErr error
+	asked := false
 	for {
 		c, _, err := loadConfig(root)
 		if err != nil {
@@ -170,11 +173,32 @@ func settings(root string) error {
 		} {
 			fmt.Printf("%4d  %-40s%s\n", i+1, r[0], r[1])
 		}
+		// asked once per visit; a change updates what we hold
+		if !asked {
+			hub, hubErr = onGitHub(root)
+			asked = true
+		}
+		see, about1 := "(not on GitHub yet)", orNothing(c.Description)
+		if hubErr != nil {
+			see = "(could not ask GitHub)"
+		} else if hub != nil {
+			see, about1 = strings.ToLower(hub.Visibility), orNothing(hub.Description)
+		}
+		fmt.Printf("%4d  %-40s%s\n", 11, "Who can see it on GitHub", see)
+		fmt.Printf("%4d  %-40s%s\n", 12, "Short description", about1)
+		fmt.Printf("%4d  %-40s%s\n", 13, "Check a plain git push too", pushCheckState(root))
 		fmt.Printf("      %-40s%s\n", "Version number lives in", listText(files, "(none found)"))
 		paint("90", "      (to change where the version number lives, edit .gitship.json by hand - see the guide)")
+		fmt.Println("   G  Settings for all my projects")
 		fmt.Println("   A  About gitship")
 		fmt.Println("   0  Back")
 		choice := readLine("What do you want to change? (type a number)")
+		if strings.EqualFold(choice, "g") {
+			if err := globalSettings(); err != nil {
+				return err
+			}
+			continue
+		}
 		if strings.EqualFold(choice, "a") {
 			if err := about(); err != nil {
 				return err
@@ -184,7 +208,25 @@ func settings(root string) error {
 		if choice == "" || choice == "0" || strings.EqualFold(choice, "q") {
 			return nil
 		}
-		if err := changeSetting(root, choice, c, buildText, arts); err != nil {
+		change := func() error { return changeSetting(root, choice, c, buildText, arts) }
+		if choice == "11" || choice == "12" {
+			change = func() error {
+				switch {
+				case hubErr != nil:
+					return hubErr
+				case hub == nil:
+					fmt.Println("  This project is not on GitHub yet, so there is nothing to\n  change there. Start with menu choice 1.")
+					return nil
+				case choice == "11":
+					return changeVisibility(root, c, hub)
+				}
+				return changeDescription(root, c, hub)
+			}
+		}
+		if choice == "13" {
+			change = func() error { return togglePushCheck(root) }
+		}
+		if err := change(); err != nil {
 			fmt.Println()
 			paint("91", "Problem: "+err.Error())
 		}
@@ -218,7 +260,8 @@ func changeSetting(root, choice string, c config, buildText string, arts []strin
 	switch choice {
 	case "1":
 		var ids, names []string
-		for _, k := range kinds {
+		all, _ := allKinds()
+		for _, k := range all {
 			ids, names = append(ids, k.id), append(names, k.name)
 		}
 		ids, names = append(ids, "generic"), append(names, "general (anything else)")

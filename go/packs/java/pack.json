@@ -1,0 +1,2 @@
+{ "id": "java", "name": "Java (Maven)", "detect": { "files": ["pom.xml"] },
+  "checks": ["mvn -B verify"], "ignore": ["target/"], "dependabot": "maven" }
