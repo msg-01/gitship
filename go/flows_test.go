@@ -34,6 +34,11 @@ func fakeGitHub(dir string, args []string) int {
 	if len(args) < 2 {
 		return 0
 	}
+	// "oldgh": answer like a GitHub CLI that does not know the confirmation flag
+	if _, err := os.Stat(filepath.Join(dir, "oldgh")); err == nil && args[len(args)-1] == "--accept-visibility-change-consequences" {
+		fmt.Fprintln(os.Stderr, "unknown flag: --accept-visibility-change-consequences")
+		return 1
+	}
 	switch args[0] + " " + args[1] {
 	case "repo view":
 		fmt.Println(`{"nameWithOwner":"me/p","visibility":"PRIVATE","description":""}`)
@@ -230,6 +235,10 @@ func TestFlowDownloadedProject(t *testing.T) {
 	}
 	run(exe, "11\n2\nrevoked\ny\n0\n", settings...)
 	want(t, w.read("calls"), "repo edit me/p --visibility public")
+	w.write("oldgh", "")
+	out, _ = run(exe, "11\n2\nrevoked\ny\n0\n", settings...)
+	want(t, out, "now public")
+	want(t, w.read("calls"), "repo edit me/p --visibility public\n")
 	// a fork also has an "upstream" remote, so GitHub must be asked about origin by name
 	want(t, w.read("calls"), "repo view "+w.git("got", "remote", "get-url", "origin")+" --json")
 }

@@ -85,7 +85,12 @@ func changeVisibility(root string, c config, r *ghRepo) error {
 	if a := strings.ToLower(readLine("Make it " + to + "? [y/N]")); a != "y" && a != "yes" {
 		return nothing()
 	}
-	if _, err := ghAnswer(root, "repo", "edit", r.NameWithOwner, "--visibility", to, "--accept-visibility-change-consequences"); err != nil {
+	edit := []string{"repo", "edit", r.NameWithOwner, "--visibility", to}
+	_, err := ghAnswer(root, append(edit, "--accept-visibility-change-consequences")...)
+	if err != nil && strings.Contains(err.Error(), "unknown flag") {
+		_, err = ghAnswer(root, edit...) // an older GitHub CLI has no such flag and needs none
+	}
+	if err != nil {
 		return err
 	}
 	r.Visibility = strings.ToUpper(to)

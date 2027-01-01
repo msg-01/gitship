@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.1.0
+- Making a project public or private also works with older GitHub CLI versions.
 - Project packs: a kind of project is now a folder with `pack.json` and `ci.yml`. Put your own in `my-packs` in gitship's folder.
 - Rust, .NET, Java (Maven), PHP and Docker projects are recognised.
 - Get a project from GitHub (`G` on the start screen, or `gitship clone`).
