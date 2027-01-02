@@ -25,6 +25,9 @@ People with a folder of work who are new to GitHub. It works for Go, Node.js, Py
 - Save your changes with a note and send them to GitHub
 - Try a change on a separate copy before it touches the working version
 - Publish a numbered version with release notes
+- Download one of your projects from GitHub, look at past saves and bring a file back
+- Make a project public or private, after a check for passwords and keys in its whole history
+- Keep gitship itself up to date
 
 ## Get started
 
@@ -59,7 +62,9 @@ The files are not signed. If Windows says it protected your PC, choose **More in
 
 To check a download, compare its SHA-256 with `SHA256SUMS.txt` in the same release.
 
-The commands are explained in [the guide](gitship/README.md). It was written for 1.x: the commands work the same, but you no longer need PowerShell.
+The commands are explained in [the guide](gitship/README.md).
+
+It works with Go, Node.js, Python, Google Apps Script, Rust, .NET, Java (Maven), PHP and Docker projects, and any other folder.
 
 ## Coming from 1.x
 
@@ -75,7 +80,10 @@ Your projects and their `.gitship.json` files work as before. Run `install` and 
 
 Every version is kept as its own [release](../../releases). Each one lists what it improves on and what its known limits are.
 
-- **2.0.0** (latest): rewritten as one small program for Windows, macOS and Linux; same commands
+- **2.1.1** (latest): `setup -Public` for scripts, and up-to-date pages
+- **2.1.0**: get a project from GitHub, history, more project types, old-save key checks, public or private
+- **2.0.1**: About screen, check for updates
+- **2.0.0**: rewritten as one small program for Windows, macOS and Linux; same commands
 - **1.3.1**: fixes Go projects leaving `cmd/<name>` source off GitHub, and commands run from another folder looking at the wrong repository. Please update.
 - **1.3.0**: a menu that adapts to your project, a settings screen, a run log and `gitship report` for bug reports, and two more safety rules
 - **1.2.0**: asks which project first, can start a brand-new project, Desktop icon

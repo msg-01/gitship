@@ -1,34 +1,20 @@
-# How gitship works (technical reference, v1.3.1)
+# How gitship works (technical reference, 2.x)
 
-> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+The menu, setup, everyday commands and publishing below behave as in 1.3.1; what is new is listed near the end.
 
 ## Files
-```
-gitship/
-  gitship.ps1                 the tool (one PowerShell file, ~1839 lines; Windows PowerShell 5.1 compatible, runs in PowerShell 7 too)
-  gitship.cmd                 terminal shortcut:  powershell -NoProfile -ExecutionPolicy Bypass -File gitship.ps1 %*
-  Start gitship.cmd           double-click: opens the menu, then waits (pause)
-  Drop a project folder here.cmd   drag a folder onto it: opens the menu for that folder (skips the "which project" question)
-  install.cmd                 double-click: runs `gitship.ps1 install`
-  templates/                  files that `init` copies into projects (the person can edit them)
-    ci-go.yml ci-node.yml ci-python.yml ci-appsscript.yml ci-generic.yml   GitHub CI, one job called "Checks"
-    release.yml               runs on a version tag; calls .github/gitship-release.py
-    gitship-release.py        the release logic that runs ON GitHub (Python 3)
-    PULL_REQUEST_TEMPLATE.md  SECURITY.md
-  tests/run.sh  tests/bin/gh  the test suite and a fake GitHub CLI
-  README.md  CHANGELOG.md
-```
-Written outside the project: only two files in `%LOCALAPPDATA%\gitship` (Windows) or `~/.config/gitship`: `projects.json` (the recent-projects list) and `gitship.log` (the run log, see below).
-Inside the project gitship writes `.gitship.json` and the standard files; git's local config gets `user.name` / `user.email` if unset.
+The program is written in Go (`go/`) and built as one file for each system; the project templates are inside it.
+`gitship/` holds the guide, the changelog and the old 1.x PowerShell version with its 189 checks.
+Outside your projects it writes only to `%LOCALAPPDATA%\gitship` (Windows) or `~/.config/gitship`:
+`projects.json` (recent projects), `settings.json` (settings for all projects), `gitship.log` and `my-packs/`.
+In a project it writes `.gitship.json` and the standard files, and sets `user.name` / `user.email` if unset.
 
 ## Start-up
-`gitship.ps1 [command] [kind] [-Path dir] [-Name x] [-Message text] [-To dir] [-Private] [-DryRun] [-Yes]`
-Commands: `menu` (default) `help learn install doctor init setup save start finish sync undo check release status report settings`.
-The second positional value (`$Kind`) is the release kind, the change name for `start`, the comment for `save`, or what to undo.
-The **project folder** (`$script:Root`) is: for `init` / `setup` the exact `-Path`; for `menu` without `-Path` it is chosen by the
-question below; for everything else the nearest folder (starting at `-Path`, upwards) that contains `.gitship.json` or `.git`.
+`gitship [command] [value] [-Path dir] [-Name x] [-Message text] [-To dir] [-Private] [-Public] [-DryRun] [-Yes]`
+`gitship help` lists the commands; with none, the menu starts. `init` and `setup` use exactly `-Path`; the menu without
+`-Path` asks which project; other commands use the nearest folder upwards with `.gitship.json` or `.git`.
 
-## "Which project?" (ChooseProject, runs when the menu starts without -Path)
+## "Which project?"
 1. Options: this folder (only if it already looks like a project and is not in the list), the recent projects (max 8, newest
    first, folders that no longer exist are dropped), "Another folder", "Start a brand-new project in a new folder", and on Windows "Browse".
 2. The person types a number or pastes a path. `CleanPath` strips quotes, expands `~` and environment variables.
@@ -38,7 +24,7 @@ question below; for everything else the nearest folder (starting at `-Path`, upw
 5. `BrowseFolder` uses `System.Windows.Forms.FolderBrowserDialog` in try/catch (Windows only; **not tested** - falls back to "paste the path").
 `-Path` given -> the question is skipped. End of input -> returns without choosing.
 
-## The menu (DoMenu)
+## The menu
 Loop: `ProjectState` (is it a repo, remote, branch, number of changed files, saves not yet sent, last tag) -> `ShowState` -> the choices -> `Suggest` (1 if not on GitHub; 2 if unsaved/unsent; 4 if on a separate copy with nothing pending; else 3) -> read a key -> run the action inside try/catch (a failure prints "Problem: ..." and returns to the menu) -> "Press Enter to go back".
 The choices come from one table, `$script:MenuItems` (key, group, text, `when`). `MenuVisible` decides what is shown: `setup` items only before the project is on GitHub, `github` items only after, `more` items only after `M`. Groups are Every day / Versions / This project / Help; the suggested key gets `<- suggested`. A key never changes meaning between versions of the menu, and a choice that is not shown can still be typed (the action explains what to do first).
 `M` shows or hides the rest of the choices, `R` runs the report, `S` the settings, `P` switches project, `0`/`q` quits. Input is read with `[Console]::In.ReadLine()` (not `Read-Host`) so the **end of piped input is detectable** (`$script:Eof`) and the loop ends instead of repeating.
@@ -59,7 +45,7 @@ The choices come from one table, `$script:MenuItems` (key, group, text, `when`).
 | `allow` | `[]` | wildcard paths skipped by the secret and download guards |
 The file is written by `WriteConfig` (own JSON writer, because Windows PowerShell 5.1's `ConvertTo-Json` escapes `'` and `<`), read with `ConvertFrom-Json`.
 
-## Project detection (DetectProject) - first match wins
+## Project detection - first match wins
 Every kind of project is one entry of the table `$script:Types` (id, name, CI template, Dependabot ecosystem, `.gitignore` lines, a `detect` block and a `fill` block that sets the version files and checks). `TypeName`, `IgnoreFor`, `DependabotFor`, `CiTemplateFor` and `DetectProject` all read it. To add a kind of project: one entry in the table and one `templates/ci-<id>.yml`.
 | Order | Found | type | versionFiles | checks |
 |---|---|---|---|---|
@@ -89,14 +75,14 @@ Files scanned: tracked + untracked-but-not-ignored (`git ls-files`, `--others --
 - DownloadGuard: `zip exe tar.gz tgz dmg msi iso 7z rar` and any file over 10 MB.
 Both guards stop the action (setup, save, release, check).
 
-## init (DoInit) - creates only what is missing
+## init - creates only what is missing
 `.gitship.json` (after one confirmation), `.gitignore` (type-specific; an existing one only gets the missing secret patterns appended),
 `.gitattributes`, `README.md` (only when no README* exists), `.github/workflows/ci.yml` (from the type's template, `__BRANCH__` filled) unless any
 workflow already exists, `.github/workflows/release.yml` + `.github/gitship-release.py` unless a `release*.yml` exists, `.github/dependabot.yml`
 (github-actions + gomod/npm/pip by type), `.github/PULL_REQUEST_TEMPLATE.md`, `SECURITY.md`, `CHANGELOG.md` (when `changelog` is true).
 `requiredChecks` becomes `["Checks"]` only when gitship generated the CI; with the person's own workflows it stays empty.
 
-## setup (DoSetup)
+## setup
 1. `gh auth status`; if not signed in, `gh auth login --web --git-protocol https` (browser).
 2. `DoInit` (idempotent). 3. `git init -b <branch>` if the folder is not a repository.
 4. If `user.name`/`user.email` are unset: from `gh api user` -> name (or login) and `<id>+<login>@users.noreply.github.com` (repository-local config only).
@@ -121,7 +107,7 @@ workflow already exists, `.github/workflows/release.yml` + `.github/gitship-rele
   pushed -> `git revert --no-edit HEAD` + push. Asks first. Nothing is deleted.
 - **status**: state, last 6 saves, last 3 tags, `gh run list`, `gh release list`. **check**: safety scan, `checks`, DownloadGuard. **doctor**: git, gh, sign-in, commit name, config, remote.
 
-## release (DoRelease)
+## release
 Kind from the argument or a plain-words question (shows the new numbers; with `-Yes` and no kind it **never guesses**).
 Preconditions: on `branch`, nothing uncommitted, `origin` exists, GitHub not ahead (`git fetch`, behind count). Then version rules above.
 Prints the **plan** ("This is what will happen" / "Practice run" with `-DryRun`), runs DownloadGuard + secret scan + `checks`, asks, then:
@@ -135,14 +121,23 @@ notes = the CHANGELOG section (else GitHub's generated notes), optional `build.c
 `Redact` runs on every line before it is written and on the whole report: secret patterns (the same `$script:SecretContentRules` the safety scan uses) become `[removed]`, the value after `user.name` / `user.email` becomes `[hidden]`, the home folder becomes `%USERPROFILE%` and the user name becomes `[user]` (not for generic names such as `root`).
 `gitship report` (`ReportText`) prints versions (gitship, PowerShell, system, git, gh and whether it is signed in), the project type, whether the folder is on GitHub and the last 25 log lines. It copies the text with `Set-Clipboard` and says so only when reading the clipboard back returns the same text.
 
-## Settings (DoSettings)
+## Settings
 `gitship settings` (menu `S`) needs a `.gitship.json`. It refuses when the file has entries outside `$script:ConfigKeys` (rewriting would lose them). Each choice explains what it changes and asks; typed values go through `OneLine` (no control characters, 300 characters at most) and are checked (`git check-ref-format --branch` for the branch, letters, numbers and `._-` for the tag start). `SaveSettings` keeps a copy of the old file, writes with `WriteConfig`, reads it back with `LoadConfig` and puts the old file back if that fails. `versionFiles` and `description` are shown but not edited here. Every saved change goes to the run log.
 
-## install (DoInstall)
-Copies `gitship.ps1`, the three `.cmd` files, README, CHANGELOG and `templates/` to `%LOCALAPPDATA%\gitship` (or `-To`); on Windows adds that folder to the **user** PATH,
-runs `Unblock-File`, and writes a Desktop launcher `gitship.cmd` containing the absolute path (folder from `[Environment]::GetFolderPath('Desktop')`, overridable by env `GITSHIP_DESKTOP`).
+## install
+Copies the program to `%LOCALAPPDATA%\gitship` (macOS and Linux: `~/.local/bin`), or to `-To`. On Windows it also adds
+that folder to your PATH and puts a `gitship.cmd` launcher on the Desktop.
 
-## Compatibility rules the code follows (Windows PowerShell 5.1)
-No `&&`, `||`, `??`, `?.`, ternary; `Join-Path` with two arguments; no `2>&1` on native commands while `$ErrorActionPreference = 'Stop'` (stderr would turn into errors) - `2>$null` / `*> $null` instead;
-a function that returns a value must not leave stray output (`InShell` pipes the command to `Out-Host`); helper named `RunGit`, never `Git` (PowerShell command names are case-insensitive and a function wins over the program);
-files are written as UTF-8 **without** BOM; no empty-string arguments to native commands; `$LASTEXITCODE` checked after every native call that matters.
+## Added since 2.0
+- **About and updates** (`update.go`): asks GitHub for the latest release, downloads it, checks its SHA-256 and keeps
+  the old program to go back to. Only the installed copy replaces itself.
+- **Packs** (`packs.go`): a project type is a folder with `pack.json` and `ci.yml`, built in or in `my-packs`.
+- **Clone** and **history** (`clone.go`, `history.go`): downloaded commands are listed before anything runs them; a
+  restored file is an unsaved change, and history is never rewritten.
+- **Old saves** (`historyscan.go`): every file version is checked with the same rules as today's files, before a project
+  becomes public (also at setup) and on request. An optional `pre-push` hook (`pushcheck.go`) checks a plain `git push`.
+- **Visibility and global settings** (`visibility.go`, `global.go`): new projects are private unless you say otherwise.
+
+## Compatibility with 1.3.1
+The Go program is compared with the 1.3.1 script, screen for screen and file for file (see [TESTING.md](TESTING.md)).
+Project settings files work unchanged. Custom version patterns cannot use look-ahead or back-references.

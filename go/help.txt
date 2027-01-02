@@ -26,5 +26,5 @@ Looking around
   gitship about           version, updates, and links
   gitship learn           the words explained (commit, branch, pull request ...)
 
-  Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Name x repository name   -Path dir other folder
+  Options:  -DryRun practice a release   -Yes do not ask   -Private private repository   -Public public repository   -Name x repository name   -Path dir other folder
   More:  https://github.com/msg-01/gitship

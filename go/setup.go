@@ -16,6 +16,7 @@ import (
 var (
 	eof      bool
 	private  bool
+	public   bool
 	repoName string
 )
 
@@ -204,11 +205,14 @@ func setup(root string) error {
 	if names, _ := git(root, "remote"); !strings.Contains("\n"+names+"\n", "\norigin\n") {
 		step("Putting the project on GitHub")
 		visibility, word := "--public", "public (everyone can see it)"
+		if public {
+			private = false
+		}
 		if !yes {
 			if repoName == "" {
 				repo = prompt("Name for the project on GitHub", repo)
 			}
-			if !private {
+			if !private && !public {
 				suggested := 1
 				if g, _ := loadGlobals(); g.Private {
 					suggested = 2
@@ -222,7 +226,7 @@ func setup(root string) error {
 					private = true
 				}
 			}
-		} else if g, _ := loadGlobals(); g.Private {
+		} else if g, _ := loadGlobals(); g.Private && !public {
 			private = true
 		}
 		if private {

@@ -1,6 +1,6 @@
 # How gitship looks and talks
 
-> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+> These rules apply to gitship 2.x.
 
 For anyone suggesting a "better view" or changing a message. gitship is a console tool, so its design is words, layout and a few colours.
 
@@ -16,7 +16,7 @@ People who are new to GitHub and may be nervous about breaking something. Every 
 - **When something is wrong, say what to do next**, not only what failed. A hidden choice, a missing folder or an unsafe request is explained, never just refused.
 - **Never print a secret.** Say which file and line, not what is in it.
 - **Short lines.** The menu keeps lines under about 80 characters.
-- **Plain ASCII only** (no curly quotes or emoji): Windows PowerShell 5.1 reads the script as plain text.
+- **Plain ASCII only** (no curly quotes or emoji): older Windows consoles show nothing else reliably.
 
 ## Colours
 

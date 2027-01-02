@@ -16,6 +16,7 @@ same() {  # name, folder to run in, arguments
   a=$(cd $dir && "$PW" -NoProfile -File $PS "$@" 2>/dev/null </dev/null); ra=$?
   b=$(cd $dir && $GOBIN "$@" 2>/dev/null </dev/null); rb=$?
   b=$(printf '%s\n' "$b" | grep -vE '^  gitship (about|clone|history) ')  # new since 2.0.0
+  b=$(printf '%s\n' "$b" | sed 's|   -Public public repository||')
   b=$(printf '%s\n' "$b" | sed 's|^  More:  https://github.com/msg-01/gitship$|  More:  README.md next to this script|')
   a=${a//1.3.1/V}; b=${b//2.0.0-dev/V}
   if [ "$a" = "$b" ] && [ $ra = $rb ]; then pass=$((pass+1)); echo "SAME $name"; else fail=$((fail+1)); echo "DIFF $name (exit $ra/$rb)"; diff <(echo "$a") <(echo "$b") | head -8; note "$name (exit $ra/$rb)
