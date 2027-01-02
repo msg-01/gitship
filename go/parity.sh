@@ -77,6 +77,8 @@ up() {  # name, function that fills the folder, typed input, arguments
 for l in open(sys.argv[1]): print("  stdin:", json.dumps(json.loads(l[9:]), sort_keys=True)) if l.startswith("  stdin: ") else print(l, end="")' $T/w/gh/gh.log
       git -C $T/w/proj log --format='%an <%ae> %s' 2>/dev/null; git -C $T/w/proj ls-files 2>/dev/null; git -C $T/w/gh/remote.git log --format=%s main 2>/dev/null; } > $T/setup.$v
   done
+  # new: creating a public repository looks through old saves first
+  python3 -c 'import re,sys; p=sys.argv[1]; s=open(p,"rb").read(); open(p,"wb").write(re.sub(rb"  Looking through \d+ saves? on all branches\.\.\.\r?\n  ok  no secrets in old saves\r?\n",b"",s))' $T/setup.go
   if cmp -s $T/setup.ps $T/setup.go; then pass=$((pass+1)); echo "SAME setup: $name"
   else fail=$((fail+1)); echo "DIFF setup: $name"; diff $T/setup.ps $T/setup.go | head -8; note "setup: $name $(diff $T/setup.ps $T/setup.go)"; fi
 }
