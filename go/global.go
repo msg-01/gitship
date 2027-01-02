@@ -53,6 +53,7 @@ func (g globals) packsFolder() string {
 func globalSettings() error {
 	for {
 		g, broken := loadGlobals()
+		page("Settings for all my projects")
 		fmt.Println()
 		paint("96", "=== Settings for all my projects ===")
 		if broken {
@@ -78,13 +79,16 @@ func globalSettings() error {
 		fmt.Println("   A  About gitship")
 		fmt.Println("   0  Back")
 		next := g
-		switch strings.ToLower(readLine("What do you want to change? (type a number)")) {
+		choice := strings.ToLower(readLine("What do you want to change? (type a number)"))
+		switch choice {
 		case "1":
 			now := 1
 			if !g.Private {
 				now = 2
 			}
-			next.Private = choose("  New projects on GitHub are:", []string{"Private (only you)", "Public (everyone)"}, now) != 2
+			if n := choose("  New projects on GitHub are:", []string{"Private (only you)", "Public (everyone)"}, now); n > 0 {
+				next.Private = n == 1
+			}
 		case "2":
 			name := readLine("Main branch for new projects (Enter keeps it)")
 			if name != "" && !branchName(name) {
@@ -97,7 +101,9 @@ func globalSettings() error {
 			if !g.AskTry {
 				now = 2
 			}
-			next.AskTry = choose("  Before publishing from the menu:", []string{"Ask me about a practice run", "Do not ask"}, now) != 2
+			if n := choose("  Before publishing from the menu:", []string{"Ask me about a practice run", "Do not ask"}, now); n > 0 {
+				next.AskTry = n == 1
+			}
 		case "4":
 			text := readLine("How many recent projects to remember, 1 to 20 (Enter keeps it)")
 			if n, err := strconv.Atoi(text); err == nil && n >= 1 && n <= 20 {
@@ -130,6 +136,9 @@ func globalSettings() error {
 				return err
 			}
 			paint("92", "  ok  saved. It applies to what you start from now on.")
+		}
+		if choice >= "1" && choice <= "5" {
+			pause()
 		}
 	}
 }

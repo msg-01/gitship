@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.1
+- The menu shows one page at a time, each headed by where you are. `0` goes back from a numbered question.
+- `setup -Public` creates a public project from a script (new projects are private by default).
+- The front page, the technical pages and the issue forms are up to date.
+
 ## 2.1.0
 - Creating a **public** repository now checks every old save for keys first.
 - Making a project public or private also works with older GitHub CLI versions.

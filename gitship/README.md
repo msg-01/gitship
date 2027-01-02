@@ -23,6 +23,8 @@ Type `gitship` (on Windows you can also use the Desktop icon). Then:
 - pick a recent project, paste a folder path, or start a brand-new project in a new folder;
 - or press **G** to get a project from GitHub (`gitship clone owner/name`).
 
+In scripts, `gitship setup -Yes` follows your default (private); add `-Public` for a public project.
+
 gitship never downloads into a folder that already has files. A downloaded project may bring its own commands;
 gitship lists them. They run on your computer when you save or publish, so read them if you do not know the author.
 
@@ -30,6 +32,9 @@ For a project that is not on GitHub yet, choose **1**. gitship adds the standard
 asks who may see it, and creates it on GitHub.
 
 ## 3. The menu
+
+Each step has its own page, and the top line says where you are. A result stays until you press Enter.
+On a numbered question, **0** goes back without changing anything.
 
 | Choice | Command | What it does |
 |---|---|---|

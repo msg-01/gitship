@@ -163,6 +163,7 @@ func settings(root string) error {
 			keep = "no"
 		}
 		fmt.Println()
+		page(filepath.Base(root), "Settings")
 		paint("96", "=== Settings for "+filepath.Base(root)+" ===")
 		for i, r := range [][2]string{
 			{"Project type", kindOf(c.Type).name}, {"Main branch", c.Branch}, {"Version tags start with", orNothing(c.TagPrefix)},
@@ -206,6 +207,7 @@ func settings(root string) error {
 			continue
 		}
 		if choice == "" || choice == "0" || strings.EqualFold(choice, "q") {
+			wentBack = true
 			return nil
 		}
 		change := func() error { return changeSetting(root, choice, c, buildText, arts) }
@@ -230,6 +232,7 @@ func settings(root string) error {
 			fmt.Println()
 			paint("91", "Problem: "+err.Error())
 		}
+		pause()
 	}
 }
 

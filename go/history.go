@@ -25,6 +25,7 @@ func history(root string) error {
 			return none
 		}
 		lines := strings.Split(out, "\n")
+		page(filepath.Base(top), "History")
 		fmt.Println()
 		paint("96", "=== History of "+filepath.Base(top)+" ===")
 		for i, line := range lines {
@@ -38,9 +39,11 @@ func history(root string) error {
 		}
 		n, err := strconv.Atoi(answer)
 		if err != nil || n < 1 || n > len(lines) {
+			wentBack = true
 			return nil
 		}
 		hash, _, _ := strings.Cut(lines[n-1], "\t")
+		nextQuestion("save " + strconv.Itoa(n) + ": " + lines[n-1][strings.LastIndex(lines[n-1], "\t")+1:])
 		return bringBack(top, hash)
 	}
 }
@@ -70,6 +73,7 @@ func bringBack(top, hash string) error {
 		return nil
 	}
 	path := files[n-1]
+	nextQuestion("file: " + path)
 	rev, when := hash, "after it"
 	switch choose("  Which version?", []string{"As it was before that save", "As it was right after it"}, 1) {
 	case 1:

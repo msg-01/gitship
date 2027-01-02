@@ -291,3 +291,19 @@ func TestVersionFileStaysInside(t *testing.T) {
 		t.Fatal("a version file outside the project was accepted")
 	}
 }
+
+// New projects are private by default, so a script needs a way to say public.
+func TestFlowPublicSetup(t *testing.T) {
+	w := newWorld(t)
+	exe := w.build("9.0.0", exeName("gitship"))
+	w.write("p/.gitship.json", `{"type":"generic","branch":"main"}`)
+	for flag, visibility := range map[string]string{"": "--private", "-Public": "--public"} {
+		os.Remove(w.path("calls"))
+		args := []string{"setup", "-Yes", "-Path", w.path("p")}
+		if flag != "" {
+			args = append(args, flag)
+		}
+		run(exe, "", args...)
+		want(t, w.read("calls"), "repo create p "+visibility)
+	}
+}

@@ -1,6 +1,7 @@
 # What the automatic checks do
 
-> Written for the 1.x PowerShell version. The 2.0 program behaves the same; this page has not been rewritten yet.
+> These checks were written for the 1.x script. GitHub now also runs them against the 2.x program (`go/suite.sh`), where
+> three differ on purpose. Features added in 2.x are covered by the tests described in [TESTING.md](TESTING.md).
 
 gitship comes with **189 automatic checks** (`gitship/tests/run.sh`). This page explains, in plain words, what they are, how they work, and what each one checks. It was written from a real run of version 1.3.0; 52 of the checks are new in that version and are marked **(new)**.
 

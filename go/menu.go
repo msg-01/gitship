@@ -142,6 +142,7 @@ func chooseProject() (string, error) {
 		if canBrowse {
 			labels = append(labels, "Browse for the folder in a window")
 		}
+		page("Choose a project")
 		fmt.Println()
 		paint("96", "Which project do you want to work on?")
 		for i, p := range paths {
@@ -176,14 +177,19 @@ func chooseProject() (string, error) {
 		var picked string
 		var err error
 		if strings.EqualFold(answer, "g") {
+			page("Get a project from GitHub")
 			if picked, err = cloneProject(""); err != nil {
 				paint("91", "Problem: "+err.Error())
 				picked, err = "", nil
+			}
+			if picked != "" {
+				pause() // what the download brought with it must be read
 			}
 		} else if n, parseErr := strconv.Atoi(answer); parseErr != nil {
 			picked, err = usePath(answer, false)
 		} else if n < 1 || n > len(paths)+len(labels) {
 			paint("93", "  That number is not on the list.")
+			pause()
 			continue
 		} else if n <= len(paths) {
 			return projectTop(paths[n-1]), nil
@@ -203,6 +209,7 @@ func chooseProject() (string, error) {
 			}
 			return picked, err
 		}
+		pause() // whatever was said stays until read
 	}
 }
 
@@ -283,6 +290,7 @@ func menu(root string) error {
 	if !have("git") {
 		return errors.New("git is not installed. See https://git-scm.com/downloads")
 	}
+	paged = interactive()
 	if !explicitPath {
 		picked, err := chooseProject()
 		if err != nil || picked == "" {
@@ -298,8 +306,11 @@ func menu(root string) error {
 			return err
 		}
 		onGitHub, next := st.repo && st.remote != "", suggest(st)
-		fmt.Println()
-		paint("96", "=== gitship "+version+" ===")
+		page(filepath.Base(root))
+		if !paged {
+			fmt.Println()
+			paint("96", "=== gitship "+version+" ===")
+		}
 		showState(root, st)
 		fmt.Println()
 		group := ""
@@ -347,7 +358,18 @@ func menu(root string) error {
 			all = !all
 		default:
 			kindArg, message, repoName = "", "", ""
-			if err := runChoice(root, choice); err != nil {
+			for _, m := range menuItems {
+				if strings.EqualFold(m.key, choice) {
+					title, _, _ := strings.Cut(m.text, " - ")
+					page(filepath.Base(root), title)
+				}
+			}
+			wentBack = false
+			err = runChoice(root, choice)
+			if paged && err == nil && wentBack {
+				continue
+			}
+			if err != nil {
 				fmt.Println()
 				paint("91", "Problem: "+err.Error())
 			}

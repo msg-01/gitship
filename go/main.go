@@ -42,6 +42,8 @@ func main() {
 		case a == "-to" && i+1 < len(args):
 			i++
 			toDir = args[i]
+		case a == "-public":
+			public = true
 		case a == "-private":
 			private = true
 		case a == "-name" && i+1 < len(args):

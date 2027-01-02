@@ -16,6 +16,7 @@ import (
 var (
 	eof      bool
 	private  bool
+	public   bool
 	repoName string
 )
 
@@ -53,7 +54,17 @@ func choose(title string, options []string, fallback int) int {
 	if yes {
 		return fallback
 	}
-	n, err := strconv.Atoi(prompt("Your choice (number)", strconv.Itoa(fallback)))
+	if paged {
+		fmt.Println("\n  0  back")
+	}
+	answer := readLine(fmt.Sprintf("Your choice (number) [%d]", fallback))
+	if paged && answer == "0" {
+		return -1
+	}
+	if answer == "" {
+		answer = strconv.Itoa(fallback)
+	}
+	n, err := strconv.Atoi(answer)
 	if err != nil || n < 1 || n > len(options) {
 		return 0
 	}
@@ -204,17 +215,21 @@ func setup(root string) error {
 	if names, _ := git(root, "remote"); !strings.Contains("\n"+names+"\n", "\norigin\n") {
 		step("Putting the project on GitHub")
 		visibility, word := "--public", "public (everyone can see it)"
+		if public {
+			private = false
+		}
 		if !yes {
 			if repoName == "" {
 				repo = prompt("Name for the project on GitHub", repo)
 			}
-			if !private {
+			if !private && !public {
+				nextQuestion("name on GitHub: " + repo)
 				suggested := 1
 				if g, _ := loadGlobals(); g.Private {
 					suggested = 2
 				}
 				switch choose("Who should be able to see this project on GitHub?", []string{"Everyone (public) - anyone can read the code", "Only me (private) - nobody else can see it"}, suggested) {
-				case 0:
+				case -1, 0:
 					return errors.New("Stopped. Nothing was created.")
 				case 1:
 					private = false
@@ -222,7 +237,7 @@ func setup(root string) error {
 					private = true
 				}
 			}
-		} else if g, _ := loadGlobals(); g.Private {
+		} else if g, _ := loadGlobals(); g.Private && !public {
 			private = true
 		}
 		if private {
