@@ -33,6 +33,9 @@ asks who may see it, and creates it on GitHub.
 
 ## 3. The menu
 
+Each step has its own page, and the top line says where you are. A result stays until you press Enter.
+On a numbered question, **0** goes back without changing anything.
+
 | Choice | Command | What it does |
 |---|---|---|
 | 2 | `gitship save "what I did"` | check, save and send your changes |
