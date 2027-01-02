@@ -34,7 +34,14 @@ func fakeGitHub(dir string, args []string) int {
 	if len(args) < 2 {
 		return 0
 	}
+	// "oldgh": answer like a GitHub CLI that does not know the confirmation flag
+	if _, err := os.Stat(filepath.Join(dir, "oldgh")); err == nil && args[len(args)-1] == "--accept-visibility-change-consequences" {
+		fmt.Fprintln(os.Stderr, "unknown flag: --accept-visibility-change-consequences")
+		return 1
+	}
 	switch args[0] + " " + args[1] {
+	case "api user":
+		fmt.Println("me")
 	case "repo view":
 		fmt.Println(`{"nameWithOwner":"me/p","visibility":"PRIVATE","description":""}`)
 	case "repo clone":
@@ -230,7 +237,22 @@ func TestFlowDownloadedProject(t *testing.T) {
 	}
 	run(exe, "11\n2\nrevoked\ny\n0\n", settings...)
 	want(t, w.read("calls"), "repo edit me/p --visibility public")
+	w.write("oldgh", "")
+	out, _ = run(exe, "11\n2\nrevoked\ny\n0\n", settings...)
+	want(t, out, "now public")
+	want(t, w.read("calls"), "repo edit me/p --visibility public\n")
+	// creating a public repository uploads every old save, so the same rule applies
+	os.Remove(w.path("calls"))
+	create := []string{"setup", "-Path", w.path("src")}
+	out, _ = run(exe, "\n1\nno\ny\n", create...)
+	want(t, out, "config.py:1", "cancel those keys first")
+	if strings.Contains(w.read("calls"), "repo create") {
+		t.Fatal("made a public repository over an old key")
+	}
+	out, _ = run(exe, "\n1\nrevoked\ny\n", create...)
+	want(t, w.read("calls"), "repo create src --public")
 	// a fork also has an "upstream" remote, so GitHub must be asked about origin by name
+	run(exe, "0\n", settings...)
 	want(t, w.read("calls"), "repo view "+w.git("got", "remote", "get-url", "origin")+" --json")
 }
 

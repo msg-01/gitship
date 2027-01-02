@@ -111,7 +111,11 @@ func lookThroughHistory(root string, c config) (int, error) {
 		return 0, errors.New("this copy does not hold the whole history, so old saves cannot be checked")
 	}
 	count, _ := git(root, append([]string{"rev-list", "--count"}, allHistory...)...)
-	fmt.Println("  Looking through " + count + " saves on all branches...")
+	word := " saves"
+	if count == "1" {
+		word = " save"
+	}
+	fmt.Println("  Looking through " + count + word + " on all branches...")
 	found, err := scanHistory(root, c, allHistory)
 	if err != nil {
 		return 0, err
