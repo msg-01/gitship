@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2.1.0
+- Creating a **public** repository now checks every old save for keys first.
 - Making a project public or private also works with older GitHub CLI versions.
 - Project packs: a kind of project is now a folder with `pack.json` and `ci.yml`. Put your own in `my-packs` in gitship's folder.
 - Rust, .NET, Java (Maven), PHP and Docker projects are recognised.

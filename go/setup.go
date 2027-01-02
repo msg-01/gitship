@@ -228,6 +228,16 @@ func setup(root string) error {
 		if private {
 			visibility, word = "--private", "private (only you can see it)"
 		}
+		// the first push carries every old save, so public gets the same check as "going public"
+		if _, ok := git(root, "rev-parse", "HEAD"); ok && !private {
+			n, err := lookThroughHistory(root, c)
+			if err != nil {
+				return err
+			}
+			if n > 0 && readLine("Type  revoked  only if you have cancelled them") != "revoked" {
+				return errors.New("Stopped. Nothing was created. Choose private, or cancel those keys first.")
+			}
+		}
 		if !ask("Create \"" + repo + "\" on GitHub as " + word + " and send the files there now?") {
 			return errors.New("Stopped. Nothing was created.")
 		}
