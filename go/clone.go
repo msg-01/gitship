@@ -50,6 +50,7 @@ func cloneProject(want string) (string, error) {
 	if m == nil || m[2] == "." || m[2] == ".." {
 		return "", errors.New("that is not a GitHub project. Use owner/name or its link")
 	}
+	nextQuestion("project: " + m[1] + "/" + m[2])
 	base, _ := os.UserHomeDir()
 	if recent := loadRecent(); len(recent) > 0 {
 		base = filepath.Dir(recent[0])

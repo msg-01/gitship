@@ -128,7 +128,11 @@ func save(root string) error {
 			}
 		}
 		if !regexp.MustCompile(`(?i)^(feat|fix|docs|chore|refactor|test|style|perf)(\([^)]+\))?!?:`).MatchString(msg) && !yes {
+			nextQuestion("safety check passed", "\""+msg+"\"")
 			pick := choose("What kind of change is this?", []string{"A fix - something was broken", "A new feature", "Notes or documentation", "Something else"}, 0)
+			if pick < 0 {
+				return nothing()
+			}
 			msg = []string{"", "fix: ", "feat: ", "docs: ", ""}[pick] + msg
 		}
 		if err := runGit(root, "add", "-A"); err != nil {
@@ -343,7 +347,7 @@ func undo(root string) error {
 	what := strings.ToLower(kindArg)
 	if what == "" {
 		pick := choose("What do you want to undo?", []string{"Put my unsaved changes aside (nothing is deleted)", "Bring back the changes I put aside", "Undo my last save"}, 0)
-		if what = []string{"", "aside", "back", "last"}[pick]; what == "" {
+		if what = []string{"", "aside", "back", "last"}[max(pick, 0)]; what == "" {
 			return errors.New("Nothing was undone.")
 		}
 	}

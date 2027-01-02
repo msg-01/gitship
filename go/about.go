@@ -60,20 +60,21 @@ func about() error {
 		dir = "%LOCALAPPDATA%" + dir[len(local):]
 	}
 	system := map[string]string{"windows": "Windows", "darwin": "macOS", "linux": "Linux"}[runtime.GOOS]
-	for _, line := range aboutTop {
-		fmt.Println(tint(line))
-	}
-	row("Version", version)
-	row("Made by", "MSG-01")
-	row("Source", strings.TrimPrefix(home, "https://"))
-	row("License", "MIT")
-	row("Installed in", dir)
-	row("Runs on", system+" ("+runtime.GOARCH+")")
-	row("Tools", "git "+toolVersion("git")+" - gh "+toolVersion("gh"))
-	row("", "")
-	fmt.Println(tint("\x1b[36m+" + strings.Repeat("-", 62) + "+\x1b[0m"))
 	exe, _ := thisProgram()
 	for {
+		page("About")
+		for _, line := range aboutTop {
+			fmt.Println(tint(line))
+		}
+		row("Version", version)
+		row("Made by", "MSG-01")
+		row("Source", strings.TrimPrefix(home, "https://"))
+		row("License", "MIT")
+		row("Installed in", dir)
+		row("Runs on", system+" ("+runtime.GOARCH+")")
+		row("Tools", "git "+toolVersion("git")+" - gh "+toolVersion("gh"))
+		row("", "")
+		fmt.Println(tint("\x1b[36m+" + strings.Repeat("-", 62) + "+\x1b[0m"))
 		old := previousVersion(exe)
 		fmt.Println()
 		fmt.Println("   1  Check for updates")
@@ -106,6 +107,7 @@ func about() error {
 		if err != nil {
 			paint("91", "Problem: "+err.Error())
 		}
+		pause()
 	}
 }
 
